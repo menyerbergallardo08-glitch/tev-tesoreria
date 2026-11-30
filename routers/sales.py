@@ -183,7 +183,10 @@ def get_live_monitor(
             # Fondos físicos / bancarios efectivamente ingresados en caja hoy
             if not t.is_credit:
                 cash_in_usd = t.amount_usd
-                cash_in_orig = t.amount_original
+                if acc and (acc.currency or "").upper() == "VES" and (t.exchange_rate or 0) <= 1.0 and abs((t.amount_original or 0) - (t.amount_usd or 0)) < 0.05:
+                    cash_in_orig = round(cash_in_usd * active_bcv, 2)
+                else:
+                    cash_in_orig = t.amount_original
             else:
                 # En venta a crédito, a caja solo entra el abono inicial (total - pendiente)
                 downpayment_usd = max(0.0, sale_value - (t.credit_balance_pending_usd or 0.0))

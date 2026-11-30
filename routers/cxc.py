@@ -114,9 +114,10 @@ def list_receivables(
             Transaction.status != "ANULADO"
         ).order_by(Transaction.date.asc()).all()
 
-        total_credit = c.credit_original_amount_usd if (c.credit_original_amount_usd and c.credit_original_amount_usd > 0) else c.amount_usd
-        total_abonado = sum(a.amount_usd for a in abonos)
-        pending = max(0.0, total_credit - total_abonado)
+        total_credit = float(c.credit_original_amount_usd) if (c.credit_original_amount_usd and c.credit_original_amount_usd > 0) else float(c.amount_usd or 0.0)
+        initial_downpayment = float(c.amount_usd or 0.0) if (c.credit_original_amount_usd and c.credit_original_amount_usd > 0 and float(c.amount_usd or 0.0) < float(c.credit_original_amount_usd)) else 0.0
+        total_abonado = round(initial_downpayment + sum(float(a.amount_usd or 0.0) for a in abonos), 2)
+        pending = max(0.0, round(total_credit - total_abonado, 2))
 
         res.append({
             "id": c.id,
@@ -226,8 +227,9 @@ def create_abono(
             Transaction.status != "ANULADO"
         ).scalar() or 0.0
 
-        orig_total = parent.credit_original_amount_usd if (parent.credit_original_amount_usd and parent.credit_original_amount_usd > 0) else parent.amount_usd
-        rem = max(0.0, float(orig_total) - float(total_ab))
+        orig_total = float(parent.credit_original_amount_usd) if (parent.credit_original_amount_usd and parent.credit_original_amount_usd > 0) else float(parent.amount_usd or 0.0)
+        init_dp = float(parent.amount_usd or 0.0) if (parent.credit_original_amount_usd and parent.credit_original_amount_usd > 0 and float(parent.amount_usd or 0.0) < float(parent.credit_original_amount_usd)) else 0.0
+        rem = max(0.0, round(orig_total - (init_dp + float(total_ab)), 2))
         parent.credit_balance_pending_usd = round(rem, 2)
         parent.credit_status = "PAGADO" if rem <= 0.01 else "PARCIALMENTE_PAGADO"
 
@@ -281,15 +283,26 @@ def create_abono(
             raise HTTPException(status_code=400, detail="Cuenta de tesorería no encontrada.")
 
     amount_original = float(data.get("amount_original", 0.0) or 0.0)
-    currency = data.get("currency", "USD")
+    currency = (data.get("currency") or "USD").upper()
     custom_rate = float(data.get("exchange_rate", 0.0) or 0.0)
+    acc_currency = (account.currency or "USD").upper() if not is_retention else "USD"
     
     if currency == "VES":
         rate = custom_rate if custom_rate > 1.0 else active_bcv
         calc_usd = round(amount_original / rate, 2)
+        final_currency = "VES"
+        final_amount_orig = round(amount_original, 2)
+    elif acc_currency == "VES" and not is_retention:
+        # El usuario ingresó el abono en $ USD pero la cuenta receptora es un banco en Bs. (VES)
+        rate = custom_rate if custom_rate > 1.0 else active_bcv
+        calc_usd = round(amount_original, 2)
+        final_currency = "VES"
+        final_amount_orig = round(calc_usd * rate, 2)
     else:
         rate = 1.0
         calc_usd = round(amount_original, 2)
+        final_currency = acc_currency if not is_retention else "USD"
+        final_amount_orig = calc_usd
 
     date_str = data.get("date")
     abono_date = datetime.datetime.strptime(date_str, "%Y-%m-%d").date() if date_str else datetime.date.today()
@@ -303,8 +316,8 @@ def create_abono(
         movement_type="INGRESO",
         subtype=sub_label,
         account_id=account.id,
-        amount_original=amount_original,
-        currency=currency,
+        amount_original=final_amount_orig,
+        currency=final_currency,
         exchange_rate=rate,
         amount_usd=calc_usd,
         doc_type="RETENCION_SENIAT" if is_retention else "ABONO_CXC",
@@ -330,8 +343,9 @@ def create_abono(
         Transaction.status != "ANULADO"
     ).scalar() or 0.0
 
-    orig_total = parent.credit_original_amount_usd if (parent.credit_original_amount_usd and parent.credit_original_amount_usd > 0) else parent.amount_usd
-    rem = max(0.0, float(orig_total) - float(total_ab))
+    orig_total = float(parent.credit_original_amount_usd) if (parent.credit_original_amount_usd and parent.credit_original_amount_usd > 0) else float(parent.amount_usd or 0.0)
+    init_dp = float(parent.amount_usd or 0.0) if (parent.credit_original_amount_usd and parent.credit_original_amount_usd > 0 and float(parent.amount_usd or 0.0) < float(parent.credit_original_amount_usd)) else 0.0
+    rem = max(0.0, round(orig_total - (init_dp + float(total_ab)), 2))
     parent.credit_balance_pending_usd = round(rem, 2)
     parent.credit_status = "PAGADO" if rem <= 0.01 else "PARCIALMENTE_PAGADO"
 
