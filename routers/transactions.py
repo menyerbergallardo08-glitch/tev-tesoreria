@@ -2,7 +2,7 @@ import datetime
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
-from sqlalchemy import text
+from sqlalchemy import text, func
 from database import get_db
 from models import Transaction, TreasuryAccount, SystemSetting, User
 from core.security import get_current_user, require_roles
@@ -11,23 +11,13 @@ from core.audit import record_audit
 
 router = APIRouter(prefix="/api/transactions", tags=["Transacciones de Tesorería"])
 
-@router.get("")
-def list_transactions(
-    date: Optional[datetime.date] = None,
-    month: Optional[str] = None,
-    movement_type: Optional[str] = None,
-    subtype: Optional[str] = None,
-    account_id: Optional[int] = None,
-    category_id: Optional[int] = None,
-    status_filter: Optional[str] = None,
-    limit: int = 200,
-    offset: int = 0,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    q = db.query(Transaction)
-
-    if date:
+def _apply_date_filters(q, date: Optional[datetime.date], month: Optional[str], date_from: Optional[datetime.date], date_to: Optional[datetime.date]):
+    if date_from or date_to:
+        if date_from:
+            q = q.filter(Transaction.date >= date_from)
+        if date_to:
+            q = q.filter(Transaction.date <= date_to)
+    elif date:
         q = q.filter(Transaction.date == date)
     elif month:
         try:
@@ -40,6 +30,29 @@ def list_transactions(
             q = q.filter(Transaction.date >= start_date, Transaction.date <= end_date)
         except Exception:
             pass
+    return q
+
+@router.get("")
+def list_transactions(
+    date: Optional[datetime.date] = None,
+    month: Optional[str] = None,
+    date_from: Optional[datetime.date] = None,
+    date_to: Optional[datetime.date] = None,
+    movement_type: Optional[str] = None,
+    subtype: Optional[str] = None,
+    account_id: Optional[int] = None,
+    category_id: Optional[int] = None,
+    status_filter: Optional[str] = None,
+    limit: int = 200,
+    offset: int = 0,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    q = db.query(Transaction)
+    q = _apply_date_filters(q, date, month, date_from, date_to)
+
+    if current_user.role == "cajera":
+        q = q.filter(Transaction.subtype != "RETIRO_ACCIONISTA")
 
     if movement_type:
         q = q.filter(Transaction.movement_type == movement_type)
@@ -85,6 +98,79 @@ def list_transactions(
         })
 
     return {"total": total, "items": items}
+
+
+@router.get("/outflows-summary")
+def get_outflows_summary(
+    date: Optional[datetime.date] = None,
+    month: Optional[str] = None,
+    date_from: Optional[datetime.date] = None,
+    date_to: Optional[datetime.date] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Resumen de Gastos Operativos y Pagos a Proveedores por día, mes completo o rango de fechas (accesible a cajera, administradora y directivo)."""
+    if not date and not month and not date_from and not date_to:
+        month = datetime.date.today().strftime("%Y-%m")
+
+    period_label = ""
+    if date_from or date_to:
+        f_lbl = date_from.strftime("%d/%m/%Y") if date_from else "Inicio"
+        t_lbl = date_to.strftime("%d/%m/%Y") if date_to else "Hoy"
+        period_label = f"Del {f_lbl} al {t_lbl}"
+    elif date:
+        period_label = f"Día {date.strftime('%d/%m/%Y')}"
+    elif month:
+        try:
+            year, m = map(int, month.split("-"))
+            start_d = datetime.date(year, m, 1)
+            end_d = (datetime.date(year + 1, 1, 1) if m == 12 else datetime.date(year, m + 1, 1)) - datetime.timedelta(days=1)
+            period_label = f"Mes {month} ({start_d.strftime('%d/%m/%Y')} al {end_d.strftime('%d/%m/%Y')})"
+        except Exception:
+            period_label = f"Mes {month}"
+
+    base_q = db.query(Transaction).filter(
+        Transaction.movement_type == "EGRESO",
+        Transaction.status != "ANULADO",
+        Transaction.subtype != "TRASPASO_SALIDA"
+    )
+    if current_user.role == "cajera":
+        base_q = base_q.filter(Transaction.subtype != "RETIRO_ACCIONISTA")
+
+    base_q = _apply_date_filters(base_q, date, month, date_from, date_to)
+
+    gastos_row = base_q.filter(Transaction.subtype == "GASTO_OPERATIVO").with_entities(
+        func.coalesce(func.sum(Transaction.amount_usd), 0.0),
+        func.count(Transaction.id)
+    ).first()
+    gastos_usd = float(gastos_row[0] or 0.0)
+    gastos_count = int(gastos_row[1] or 0)
+
+    prov_row = base_q.filter(Transaction.subtype == "PAGO_PROVEEDOR").with_entities(
+        func.coalesce(func.sum(Transaction.amount_usd), 0.0),
+        func.count(Transaction.id)
+    ).first()
+    prov_usd = float(prov_row[0] or 0.0)
+    prov_count = int(prov_row[1] or 0)
+
+    otros_row = base_q.filter(Transaction.subtype.notin_(["GASTO_OPERATIVO", "PAGO_PROVEEDOR"])).with_entities(
+        func.coalesce(func.sum(Transaction.amount_usd), 0.0),
+        func.count(Transaction.id)
+    ).first()
+    otros_usd = float(otros_row[0] or 0.0)
+    otros_count = int(otros_row[1] or 0)
+
+    return {
+        "period_label": period_label,
+        "gastos_operativos_usd": round(gastos_usd, 2),
+        "gastos_operativos_count": gastos_count,
+        "pagos_proveedores_usd": round(prov_usd, 2),
+        "pagos_proveedores_count": prov_count,
+        "otros_egresos_usd": round(otros_usd, 2),
+        "otros_egresos_count": otros_count,
+        "total_egresos_usd": round(gastos_usd + prov_usd + otros_usd, 2),
+        "total_egresos_count": gastos_count + prov_count + otros_count
+    }
 
 @router.post("")
 def create_transaction(

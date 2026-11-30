@@ -177,13 +177,42 @@ window.TEVExpenses = {
 
         addExpensePaymentLeg() {
           const payable = this.getExpensePayableAccounts();
-          const defaultAccId = payable[0] ? payable[0].id : this.form.account_id;
+          const idx = (this.expensePayments || []).length;
+          const defaultAccId = payable.length > 0
+            ? payable[idx % payable.length].id
+            : this.form.account_id;
           this.expensePayments.push({
             account_id: defaultAccId,
             amount_original: '',
             exchange_rate: this.bcvRate || 1.0,
             reference_number: ''
           });
+        },
+
+        setExpensePaymentLegsCount(targetCount) {
+          const count = Math.max(2, Math.min(25, parseInt(targetCount) || 2));
+          if (!this.expensePayments) this.expensePayments = [];
+          while (this.expensePayments.length < count) {
+            this.addExpensePaymentLeg();
+          }
+          while (this.expensePayments.length > count) {
+            this.expensePayments.pop();
+          }
+        },
+
+        fillRemainingIntoLeg(idx) {
+          const leg = (this.expensePayments || [])[idx];
+          if (!leg) return;
+          const currentLegUsd = this.getLegUsdAmount(leg);
+          const remaining = this.getMultiPaymentRemainingUsd();
+          const neededUsd = Math.round((currentLegUsd + remaining) * 100) / 100;
+          if (neededUsd <= 0) return;
+          if (this.getLegCurrency(leg) === 'VES') {
+            const rate = this.parseAmount(leg.exchange_rate) || parseFloat(this.bcvRate) || 1.0;
+            leg.amount_original = (Math.round((neededUsd * rate) * 100) / 100).toFixed(2);
+          } else {
+            leg.amount_original = neededUsd.toFixed(2);
+          }
         },
 
         removeExpensePaymentLeg(idx) {

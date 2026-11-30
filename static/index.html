@@ -33,14 +33,14 @@
   <link rel="stylesheet" href="/static/css/styles.css">
   <!-- Logica y Estado Reactivo Alpine.js Desacoplado -->
     <!-- Modulos de Arquitectura Desacoplada (<600 lineas cada uno) -->
-  <script src="/static/js/state.js?v=2.6.2"></script>
-  <script src="/static/js/controllers/auth_core.js?v=2.6.2"></script>
-  <script src="/static/js/controllers/pos_sales.js?v=2.6.2"></script>
-  <script src="/static/js/controllers/cxc_collections.js?v=2.6.2"></script>
-  <script src="/static/js/controllers/cash_close.js?v=2.6.2"></script>
-  <script src="/static/js/controllers/expenses.js?v=2.6.2"></script>
-  <script src="/static/js/controllers/reports.js?v=2.6.2"></script>
-  <script src="/static/js/app_orchestrator.js?v=2.6.2"></script>
+  <script src="/static/js/state.js?v=2.6.3"></script>
+  <script src="/static/js/controllers/auth_core.js?v=2.6.3"></script>
+  <script src="/static/js/controllers/pos_sales.js?v=2.6.3"></script>
+  <script src="/static/js/controllers/cxc_collections.js?v=2.6.3"></script>
+  <script src="/static/js/controllers/cash_close.js?v=2.6.3"></script>
+  <script src="/static/js/controllers/expenses.js?v=2.6.3"></script>
+  <script src="/static/js/controllers/reports.js?v=2.6.3"></script>
+  <script src="/static/js/app_orchestrator.js?v=2.6.3"></script>
   <style>[x-cloak] { display: none !important; }</style>
 </head>
 <body class="bg-slate-50 text-gray-800 min-h-screen" x-data="app()" x-init="initApp()">
@@ -1702,6 +1702,24 @@
                   </div>
                 </div>
 
+                <!-- Barra rápida de cantidad de tramos (2, 3, 4, 5, 10 o ilimitado) -->
+                <div class="flex flex-wrap items-center justify-between gap-2 bg-teal-50/70 px-3 py-2 rounded-xl border border-teal-200">
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs font-black text-teal-950">Tramos de pago activos:</span>
+                    <span class="px-2 py-0.5 bg-teal-700 text-white rounded-full text-xs font-black" x-text="expensePayments.length"></span>
+                    <span class="text-[11px] text-teal-800 hidden sm:inline">(Puedes agregar 3, 5, 10 o más cuentas)</span>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-[10px] font-bold text-teal-900 uppercase">Rápido:</span>
+                    <template x-for="n in [2, 3, 4, 5, 10]" :key="n">
+                      <button type="button" @click="setExpensePaymentLegsCount(n)"
+                              :class="expensePayments.length === n ? 'bg-teal-700 text-white border-teal-700' : 'bg-white text-teal-900 border-teal-300 hover:bg-teal-100'"
+                              class="px-2.5 py-1 rounded-lg border text-[11px] font-black transition cursor-pointer"
+                              x-text="n + ' pagos'"></button>
+                    </template>
+                  </div>
+                </div>
+
                 <div class="space-y-2.5">
                   <template x-for="(leg, idx) in expensePayments" :key="idx">
                     <div class="p-3 bg-white rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
@@ -1714,7 +1732,14 @@
                         </select>
                       </div>
                       <div class="sm:col-span-3">
-                        <label class="block text-[11px] font-bold text-gray-700 mb-1" x-text="'Monto (' + getLegCurrency(leg) + '):'"></label>
+                        <div class="flex items-center justify-between mb-1">
+                          <label class="block text-[11px] font-bold text-gray-700" x-text="'Monto (' + getLegCurrency(leg) + '):'"></label>
+                          <button type="button" x-show="getMultiPaymentRemainingUsd() > 0.01" @click="fillRemainingIntoLeg(idx)"
+                                  class="text-[10px] font-black text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 px-1.5 py-0.5 rounded cursor-pointer"
+                                  title="Autocompletar el monto restante en este tramo">
+                            ⚡ Restante
+                          </button>
+                        </div>
                         <input type="text" inputmode="decimal" x-model="leg.amount_original" placeholder="0.00"
                                class="w-full p-2 border border-gray-300 rounded-xl text-xs font-black text-tev-darkgreen bg-white">
                       </div>
@@ -1744,10 +1769,14 @@
                   </template>
                 </div>
 
-                <button type="button" @click="addExpensePaymentLeg()"
-                        class="px-3.5 py-2 bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-300 rounded-xl text-xs font-black transition cursor-pointer">
-                  + Agregar otro tramo de pago
-                </button>
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button type="button" @click="addExpensePaymentLeg()"
+                          class="px-4 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-black shadow-sm transition cursor-pointer flex items-center gap-1.5">
+                    <span>➕</span>
+                    <span>Agregar otro tramo / cuenta de pago</span>
+                  </button>
+                  <span class="text-[11px] text-gray-500 font-semibold">Sin límite de filas (3, 5, 10 o más pagos combinados)</span>
+                </div>
               </div>
             </div>
 
@@ -1770,19 +1799,117 @@
           </form>
         </div>
 
-        <!-- Historial en Vivo de Movimientos y Salidas -->
-        <div class="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-gray-200 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3">
-            <h3 class="text-base font-black text-gray-900 flex items-center gap-2">
-              <span>📋 Historial de Pagos y Movimientos</span>
-            </h3>
-            
-            <div class="flex items-center gap-2">
-              <input type="date" x-model="filterDate" @change="loadTransactions()" class="p-2 border rounded-xl text-xs font-bold">
-              <button @click="loadTransactions()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-gray-700 rounded-xl text-xs font-bold transition">
+        <!-- Historial en Vivo de Movimientos y Salidas + Conciliación de Totales -->
+        <div class="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-gray-200 space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
+            <div>
+              <h3 class="text-base sm:text-lg font-black text-gray-900 flex items-center gap-2">
+                <span>📋 Historial y Conciliación de Pagos y Gastos</span>
+              </h3>
+              <p class="text-xs text-gray-500 mt-0.5" x-text="outflowsSummary.period_label || 'Seleccione un día, mes completo o rango de fechas para conciliar'"></p>
+            </div>
+
+            <!-- Selector de Modo: Por Día / Mes Completo / Rango Fecha a Fecha -->
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+                <button type="button" @click="setMovFilterMode('dia')"
+                        :class="movFilterMode === 'dia' ? 'bg-slate-800 text-white shadow' : 'text-gray-600 hover:text-gray-900'"
+                        class="px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer">
+                  📅 Por Día
+                </button>
+                <button type="button" @click="setMovFilterMode('mes')"
+                        :class="movFilterMode === 'mes' ? 'bg-tev-green text-white shadow' : 'text-gray-600 hover:text-gray-900'"
+                        class="px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer">
+                  📆 Mes Completo
+                </button>
+                <button type="button" @click="setMovFilterMode('rango')"
+                        :class="movFilterMode === 'rango' ? 'bg-indigo-700 text-white shadow' : 'text-gray-600 hover:text-gray-900'"
+                        class="px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer">
+                  🗓️ Fecha a Fecha
+                </button>
+              </div>
+
+              <!-- Input según modo -->
+              <template x-if="movFilterMode === 'dia'">
+                <input type="date" x-model="filterDate" @change="loadTransactions()"
+                       class="p-2 border border-gray-300 rounded-xl text-xs font-bold bg-white">
+              </template>
+              <template x-if="movFilterMode === 'mes'">
+                <input type="month" x-model="movFilterMonth" @change="loadTransactions()"
+                       class="p-2 border border-teal-300 rounded-xl text-xs font-bold bg-teal-50/40 text-teal-950">
+              </template>
+              <template x-if="movFilterMode === 'rango'">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[11px] font-bold text-gray-500">Desde:</span>
+                  <input type="date" x-model="movDateFrom" @change="loadTransactions()"
+                         class="p-2 border border-indigo-300 rounded-xl text-xs font-bold bg-white">
+                  <span class="text-[11px] font-bold text-gray-500">Hasta:</span>
+                  <input type="date" x-model="movDateTo" @change="loadTransactions()"
+                         class="p-2 border border-indigo-300 rounded-xl text-xs font-bold bg-white">
+                </div>
+              </template>
+
+              <button type="button" @click="loadTransactions()"
+                      class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-gray-700 rounded-xl text-xs font-bold transition cursor-pointer">
                 🔄 Actualizar
               </button>
             </div>
+          </div>
+
+          <!-- TARJETAS DE TOTALES DE GASTOS Y PAGOS DEL PERIODO (VISIBLE PARA CAJERA, ADMIN Y DIRECTIVO) -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="p-4 rounded-2xl bg-rose-50 border border-rose-200 flex flex-col justify-between cursor-pointer transition hover:shadow-md"
+                 :class="movFilterSubtype === 'GASTO_OPERATIVO' ? 'ring-2 ring-rose-500' : ''"
+                 @click="movFilterSubtype = (movFilterSubtype === 'GASTO_OPERATIVO' ? '' : 'GASTO_OPERATIVO'); loadTransactions()">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-black text-rose-800 uppercase tracking-wider">🏢 Total Gastos Operativos</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 bg-rose-100 text-rose-800 rounded-full"
+                      x-text="(outflowsSummary.gastos_operativos_count || 0) + ' mov.'"></span>
+              </div>
+              <p class="text-2xl font-black text-rose-950 mt-2" x-text="'$' + formatNumber(outflowsSummary.gastos_operativos_usd || 0)"></p>
+              <p class="text-[11px] text-rose-700 mt-1">Clic para filtrar solo Gastos Operativos</p>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-orange-50 border border-orange-200 flex flex-col justify-between cursor-pointer transition hover:shadow-md"
+                 :class="movFilterSubtype === 'PAGO_PROVEEDOR' ? 'ring-2 ring-orange-500' : ''"
+                 @click="movFilterSubtype = (movFilterSubtype === 'PAGO_PROVEEDOR' ? '' : 'PAGO_PROVEEDOR'); loadTransactions()">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-black text-orange-800 uppercase tracking-wider">📦 Total Pagos a Proveedores</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 bg-orange-100 text-orange-800 rounded-full"
+                      x-text="(outflowsSummary.pagos_proveedores_count || 0) + ' mov.'"></span>
+              </div>
+              <p class="text-2xl font-black text-orange-950 mt-2" x-text="'$' + formatNumber(outflowsSummary.pagos_proveedores_usd || 0)"></p>
+              <p class="text-[11px] text-orange-700 mt-1">Clic para filtrar solo Pagos a Proveedores</p>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-slate-900 text-white border border-slate-800 flex flex-col justify-between cursor-pointer transition hover:shadow-md"
+                 :class="movFilterSubtype === '' ? 'ring-2 ring-teal-400' : ''"
+                 @click="movFilterSubtype = ''; loadTransactions()">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-black text-teal-300 uppercase tracking-wider">💰 Total Egresos del Periodo</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 bg-slate-700 text-teal-200 rounded-full"
+                      x-text="(outflowsSummary.total_egresos_count || 0) + ' mov.'"></span>
+              </div>
+              <p class="text-2xl font-black text-white mt-2" x-text="'$' + formatNumber(outflowsSummary.total_egresos_usd || 0)"></p>
+              <p class="text-[11px] text-slate-300 mt-1">Gastos + Pagos a Proveedores (clic para ver todos)</p>
+            </div>
+          </div>
+
+          <!-- Filtro rápido por tipo -->
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-xs font-bold text-gray-500">Mostrar en tabla:</span>
+              <button type="button" @click="movFilterSubtype = ''; loadTransactions()"
+                      :class="movFilterSubtype === '' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-gray-700 hover:bg-slate-200'"
+                      class="px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer">Todos</button>
+              <button type="button" @click="movFilterSubtype = 'PAGO_PROVEEDOR'; loadTransactions()"
+                      :class="movFilterSubtype === 'PAGO_PROVEEDOR' ? 'bg-orange-600 text-white' : 'bg-orange-50 text-orange-800 hover:bg-orange-100'"
+                      class="px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer">📦 Pagos a Proveedores</button>
+              <button type="button" @click="movFilterSubtype = 'GASTO_OPERATIVO'; loadTransactions()"
+                      :class="movFilterSubtype === 'GASTO_OPERATIVO' ? 'bg-rose-700 text-white' : 'bg-rose-50 text-rose-800 hover:bg-rose-100'"
+                      class="px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer">🏢 Gastos Operativos</button>
+            </div>
+            <span class="text-xs font-bold text-gray-500" x-text="(transactions ? transactions.length : 0) + ' registros listados'"></span>
           </div>
 
           <div class="overflow-x-auto">
@@ -1802,7 +1929,7 @@
               </thead>
               <tbody>
                 <template x-for="item in transactions" :key="item.id">
-                  <tr class="border-b hover:bg-slate-50 transition">
+                  <tr class="border-b hover:bg-slate-50 transition" :class="{'opacity-50 line-through bg-gray-50': item.status === 'ANULADO'}">
                     <td class="p-3 font-bold text-gray-600 whitespace-nowrap" x-text="formatDate(item.date)"></td>
                     <td class="p-3">
                       <span class="px-2 py-0.5 rounded-full text-[10px] font-black"
@@ -1813,16 +1940,16 @@
                               'bg-blue-100 text-blue-800': item.movement_type === 'TRANSFERENCIA',
                               'bg-emerald-100 text-emerald-800': item.movement_type === 'INGRESO'
                             }"
-                            x-text="item.subtype ? item.subtype.replace('_', ' ') : item.movement_type"></span>
+                            x-text="item.subtype ? item.subtype.replace(/_/g, ' ') : item.movement_type"></span>
                     </td>
-                    <td class="p-3 font-semibold text-gray-800" x-text="item.account?.name || item.account_id"></td>
+                    <td class="p-3 font-semibold text-gray-800" x-text="item.account_name || item.account?.name || item.account_id"></td>
                     <td class="p-3 font-bold text-gray-900" x-text="item.beneficiary || item.client_name || '-'"></td>
                     <td class="p-3 font-mono text-gray-500" x-text="item.reference_number || item.doc_number || '-'"></td>
-                    <td class="p-3 text-right font-bold" x-text="(item.currency === 'USD' ? '$' : 'Bs. ') + formatNumber(item.amount_original)"></td>
+                    <td class="p-3 text-right font-bold" x-text="(item.currency === 'USD' ? '$' : (item.currency === 'USDT' ? 'USDT ' : 'Bs. ')) + formatNumber(item.amount_original)"></td>
                     <td class="p-3 text-right font-black text-gray-900" x-text="'$' + formatNumber(item.amount_usd)"></td>
                     <td class="p-3 text-center">
                       <span class="px-2 py-0.5 rounded-full text-[10px] font-bold"
-                            :class="item.status === 'REGISTRADO' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700'"
+                            :class="item.status === 'REGISTRADO' || item.status === 'VERIFICADO' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700'"
                             x-text="item.status"></span>
                     </td>
                     <td class="p-3 text-center">
@@ -1842,9 +1969,16 @@
                   </tr>
                 </template>
                 <tr x-show="!transactions || transactions.length === 0">
-                  <td colspan="9" class="p-6 text-center text-gray-400">No hay movimientos registrados para mostrar</td>
+                  <td colspan="9" class="p-6 text-center text-gray-400">No hay movimientos registrados para mostrar en este periodo</td>
                 </tr>
               </tbody>
+              <tfoot x-show="transactions && transactions.length > 0">
+                <tr class="bg-slate-100 border-t-2 border-slate-300 font-black text-gray-900">
+                  <td colspan="6" class="p-3 text-right uppercase text-[11px] tracking-wider">Total Movimientos Activos en Vista:</td>
+                  <td class="p-3 text-right text-sm text-teal-900" x-text="'$' + formatNumber(getVisibleTransactionsTotalUsd())"></td>
+                  <td colspan="2" class="p-3"></td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         </div>

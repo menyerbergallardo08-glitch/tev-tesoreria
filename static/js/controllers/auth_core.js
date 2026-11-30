@@ -119,22 +119,83 @@ window.TEVAuthCore = {
           }
         },
 
+        _buildMovementsPeriodQuery() {
+          const today = new Date().toISOString().split('T')[0];
+          const curMonth = today.slice(0, 7);
+          const mode = this.movFilterMode || 'mes';
+          if (mode === 'dia') {
+            const d = this.filterDate || today;
+            return 'date=' + encodeURIComponent(d);
+          }
+          if (mode === 'rango') {
+            const parts = [];
+            if (this.movDateFrom) parts.push('date_from=' + encodeURIComponent(this.movDateFrom));
+            if (this.movDateTo) parts.push('date_to=' + encodeURIComponent(this.movDateTo));
+            return parts.length > 0 ? parts.join('&') : ('month=' + encodeURIComponent(this.movFilterMonth || this.filterMonth || curMonth));
+          }
+          const m = this.movFilterMonth || this.filterMonth || curMonth;
+          return 'month=' + encodeURIComponent(m);
+        },
+
+        setMovFilterMode(mode) {
+          this.movFilterMode = mode;
+          const today = new Date().toISOString().split('T')[0];
+          if (mode === 'dia' && !this.filterDate) {
+            this.filterDate = today;
+          } else if (mode === 'mes' && !this.movFilterMonth) {
+            this.movFilterMonth = today.slice(0, 7);
+          } else if (mode === 'rango') {
+            if (!this.movDateFrom) {
+              this.movDateFrom = today.slice(0, 7) + '-01';
+            }
+            if (!this.movDateTo) {
+              this.movDateTo = today;
+            }
+          }
+          this.loadTransactions();
+        },
+
+        async loadOutflowsSummary() {
+          const token = this.getToken();
+          if (!token) return;
+          const periodQ = this._buildMovementsPeriodQuery();
+          try {
+            const res = await fetch('/api/transactions/outflows-summary?' + periodQ, {
+              headers: { 'Authorization': 'Bearer ' + token }
+            });
+            if (res.ok) {
+              this.outflowsSummary = await res.json();
+            }
+          } catch (err) {
+            console.error('Error cargando resumen de egresos:', err);
+          }
+        },
+
+        getVisibleTransactionsTotalUsd() {
+          return Math.round(
+            (this.transactions || [])
+              .filter(t => t.status !== 'ANULADO')
+              .reduce((sum, t) => sum + (parseFloat(t.amount_usd) || 0), 0) * 100
+          ) / 100;
+        },
+
         async loadTransactions() {
           const token = this.getToken();
-          let url = '/api/transactions?';
-          if (this.filterDate) {
-            url += 'date=' + this.filterDate;
-          } else {
-            url += 'month=' + this.filterMonth;
+          if (!token) return;
+          let url = '/api/transactions?' + this._buildMovementsPeriodQuery() + '&limit=1000';
+          if (this.movFilterSubtype) {
+            url += '&movement_type=EGRESO&subtype=' + encodeURIComponent(this.movFilterSubtype);
+          } else if (this.filterType) {
+            url += '&movement_type=' + encodeURIComponent(this.filterType);
           }
-          if (this.filterType) url += '&movement_type=' + this.filterType;
 
-          const res = await fetch(url, {
-            headers: { 'Authorization': 'Bearer ' + token }
-          });
-          if (res.ok) {
-            const data = await res.json();
-            this.transactions = data.items;
+          const [txRes] = await Promise.all([
+            fetch(url, { headers: { 'Authorization': 'Bearer ' + token } }),
+            this.loadOutflowsSummary()
+          ]);
+          if (txRes && txRes.ok) {
+            const data = await txRes.json();
+            this.transactions = data.items || [];
           }
         },
 
