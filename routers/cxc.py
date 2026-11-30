@@ -167,9 +167,11 @@ def create_abono(
     abono_date = datetime.datetime.strptime(date_str, "%Y-%m-%d").date() if date_str else datetime.date.today()
     desc = data.get("description", "")
 
-    # Soporte para Pagos Mixtos (Multipago)
+    # Soporte para Pagos Mixtos (Multipago) — SOLO cuando is_mixed=True y NO es retención
+    is_mixed = bool(data.get("is_mixed"))
+    is_retention_flag = bool(data.get("is_retention"))
     payments = data.get("payments")
-    if payments and isinstance(payments, list) and len(payments) > 0:
+    if is_mixed and not is_retention_flag and payments and isinstance(payments, list) and len(payments) > 0:
         total_multipago_usd = 0.0
         created_tx_ids = []
         for p in payments:

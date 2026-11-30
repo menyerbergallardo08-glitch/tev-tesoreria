@@ -95,7 +95,7 @@ window.TEVCxcCollections = {
           }
 
           let payload = { ...this.abonoForm };
-          let totalUsdToPay = this.abonoForm.amount_original;
+          let totalUsdToPay = parseFloat(this.abonoForm.amount_original || 0);
 
           if (this.abonoForm.is_mixed && !this.abonoForm.is_retention) {
             totalUsdToPay = roundNumber(this.getAbonoMixedTotalUsd(), 2);
@@ -107,7 +107,22 @@ window.TEVCxcCollections = {
               this.showToast('error', 'Monto Excedido', `El total mixto ($${totalUsdToPay}) no puede superar el saldo pendiente ($${this.selectedCreditObj.pending_balance_usd}).`);
               return;
             }
+            payload.is_mixed = true;
             payload.payments = this.abonoForm.payments;
+          } else {
+            // Pago Simple o Retención SENIAT: eliminar payments para que el backend use exactamente amount_original
+            delete payload.payments;
+            payload.is_mixed = false;
+            if (isNaN(totalUsdToPay) || totalUsdToPay <= 0) {
+              this.showToast('error', 'Monto Inválido', 'Debe ingresar un monto mayor a cero.');
+              return;
+            }
+            if (totalUsdToPay > (this.selectedCreditObj.pending_balance_usd + 0.05)) {
+              this.showToast('error', 'Monto Excedido', `El monto ($${totalUsdToPay}) no puede superar el saldo pendiente ($${this.selectedCreditObj.pending_balance_usd}).`);
+              return;
+            }
+            payload.amount_original = totalUsdToPay;
+            payload.currency = 'USD';
           }
 
           const opType = this.abonoForm.is_retention ? 'Retención SENIAT de Cliente' : (this.abonoForm.is_mixed ? 'Cobro Mixto (Multipago)' : 'Pago / Cobro Líquido');
