@@ -211,5 +211,87 @@ def run_financial_regressions():
     print("  REGRESION FINANCIERA: 100% (9/9) CASOS VERIFICADOS AL CENTAVO")
     print("=================================================================\n")
 
+
+def test_cashier_inflow_isolation_and_seniat_retentions():
+    """
+    Verifica la regla arquitectónica:
+    1) Monitor en Vivo y Arqueo Diario (cajera) solo reflejan entradas reales (ventas + abonos CxC),
+       NUNCA restan gastos operativos ni pagos a proveedores.
+    2) Retenciones SENIAT (RETENCION_CLIENTE_CXC) van a retentions_iva_usd y NUNCA inflan Pago Móvil.
+    3) Ventas a crédito con abono inicial reflejan su valor total en /api/sales/accumulated y su abono inicial en caja.
+    """
+    res_login = client.post("/api/auth/login", json={"username": "master", "password": "master2026*"})
+    assert res_login.status_code == 200
+    token = res_login.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    db = SessionLocal()
+    try:
+        u = db.query(User).filter(User.username == "master").first()
+        acc_ves_cash = db.query(TreasuryAccount).filter(TreasuryAccount.name.ilike("%Efectivo VES%")).first()
+        acc_usdt = db.query(TreasuryAccount).filter(TreasuryAccount.name.ilike("%Binance%")).first()
+        acc_banesco = db.query(TreasuryAccount).filter(TreasuryAccount.name.ilike("%Banesco Banco Universal%")).first()
+        acc_ret = db.query(TreasuryAccount).filter(TreasuryAccount.name.ilike("%Retenciones%")).first()
+        if not acc_ret:
+            acc_ret = TreasuryAccount(name="Retenciones SENIAT Recibidas de Clientes", currency="USD", account_type="RETENCION_CLIENTE", is_active=True)
+            db.add(acc_ret)
+            db.commit()
+            db.refresh(acc_ret)
+
+        test_date = datetime.date(2026, 12, 28)
+        db.query(Transaction).filter(Transaction.date == test_date).delete()
+        db.commit()
+
+        # 1. Venta a crédito $114,840 con inicial $99,000 en Binance USDT
+        tx_sale = Transaction(
+            branch_id=1, date=test_date, movement_type="INGRESO", subtype="VENTA_DIARIA",
+            doc_type="FACTURA_FISCAL", doc_number="FACT-TEST-5759", client_name="OILTOOLS TEST",
+            account_id=acc_usdt.id, amount_original=99000.0, amount_usd=99000.0, currency="USD", exchange_rate=1.0,
+            is_credit=True, credit_status="PAGADO", credit_original_amount_usd=114840.0, credit_balance_pending_usd=0.0,
+            status="REGISTRADO", created_by_id=u.id
+        )
+        db.add(tx_sale)
+        db.flush()
+
+        # 2. Retención SENIAT $11,880.01
+        tx_ret = Transaction(
+            branch_id=1, date=test_date, movement_type="INGRESO", subtype="RETENCION_CLIENTE_CXC",
+            doc_type="RETENCION_IVA", doc_number="20261200033243", client_name="OILTOOLS TEST",
+            account_id=acc_ret.id, amount_original=11880.01, amount_usd=11880.01, currency="USD", exchange_rate=1.0,
+            parent_transaction_id=tx_sale.id, status="REGISTRADO", created_by_id=u.id
+        )
+        # 3. Abono banco VES $3,960.00
+        tx_ab = Transaction(
+            branch_id=1, date=test_date, movement_type="INGRESO", subtype="ABONO_CXC",
+            doc_type="ABONO", doc_number="AB-TEST-5759", client_name="OILTOOLS TEST",
+            account_id=acc_banesco.id, amount_original=3960.0, amount_usd=3960.0, currency="USD", exchange_rate=1.0,
+            parent_transaction_id=tx_sale.id, status="REGISTRADO", created_by_id=u.id
+        )
+        # 4. Egreso en Efectivo VES (Gasto Operativo Bs. 42,712.84 / $46.00) -> NO debe poner Gaveta VES en negativo
+        tx_exp = Transaction(
+            branch_id=1, date=test_date, movement_type="EGRESO", subtype="GASTO_OPERATIVO",
+            account_id=acc_ves_cash.id, amount_original=42712.84, amount_usd=46.0, currency="VES", exchange_rate=928.54,
+            description="Gasto operativo prueba", status="REGISTRADO", created_by_id=u.id
+        )
+        db.add_all([tx_ret, tx_ab, tx_exp])
+        db.commit()
+    finally:
+        db.close()
+
+    lm = client.get("/api/sales/live-monitor?date=2026-12-28", headers=headers).json()
+    cc = client.get("/api/cash-close/summary?date=2026-12-28", headers=headers).json()
+    ac = client.get("/api/sales/accumulated?filter_mode=dia&date=2026-12-28", headers=headers).json()
+
+    assert lm["live_funds_expected"]["cash_ves_expected"] == 0.0
+    assert lm["live_funds_expected"]["usdt_usd"] == 99000.0
+    assert cc["collections_summary"]["cash_ves_net"] == 0.0
+    assert cc["collections_summary"]["bank_transfers_usd"] == 3960.0
+    assert cc["collections_summary"]["retentions_iva_usd"] == 11880.01
+    assert cc["collections_summary"]["binance_usd"] == 99000.0
+    assert all(r["movement_type"] == "INGRESO" for r in cc["transactions_audit"])
+    assert ac["total_sales_credito_usd"] == 114840.0
+    assert ac["total_retentions_iva_usd"] == 11880.01
+
+
 if __name__ == "__main__":
     run_financial_regressions()

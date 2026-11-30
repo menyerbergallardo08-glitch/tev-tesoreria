@@ -180,24 +180,9 @@ def get_live_monitor(
             elif t.subtype in ["ABONO_CXC", "COBRO_CXC"]:
                 abonos_today_usd += t.amount_usd
 
-            # Fondos físicos / bancarios efectivamente ingresados en caja hoy
-            if not t.is_credit:
-                cash_in_usd = t.amount_usd
-                if acc and (acc.currency or "").upper() == "VES" and (t.exchange_rate or 0) <= 1.0 and abs((t.amount_original or 0) - (t.amount_usd or 0)) < 0.05:
-                    cash_in_orig = round(cash_in_usd * active_bcv, 2)
-                else:
-                    cash_in_orig = t.amount_original
-            else:
-                # En venta a crédito, a caja solo entra el abono inicial real registrado (t.amount_usd),
-                # NUNCA (sale_value - credit_balance_pending_usd) porque los abonos posteriores modifican el pendiente
-                # y ya se contabilizan en sus propios registros ABONO_CXC.
-                is_cxc_virtual = (acc is not None and ((acc.account_type or "").upper() == "CXC" or "CXC" in acc_name))
-                downpayment_usd = 0.0 if is_cxc_virtual else float(t.amount_usd or 0.0)
-                cash_in_usd = downpayment_usd
-                if acc and (acc.currency or "").upper() == "VES" and (t.exchange_rate or 0) <= 1.0 and abs((t.amount_original or 0) - downpayment_usd) < 0.05:
-                    cash_in_orig = round(downpayment_usd * active_bcv, 2)
-                else:
-                    cash_in_orig = round(downpayment_usd * (t.exchange_rate or active_bcv), 2) if t.currency == "VES" else downpayment_usd
+            # Fondos físicos / bancarios efectivamente ingresados en caja hoy (SOLO ENTRADAS, sin cruzar egresos)
+            from services.treasury_ledger_service import resolve_tx_inflow_amounts
+            cash_in_usd, cash_in_orig = resolve_tx_inflow_amounts(t, active_bcv)
 
             if cash_in_usd > 0:
                 if "EFECTIVO USD" in acc_name:
@@ -285,13 +270,8 @@ def get_live_monitor(
         elif t.movement_type == "EGRESO":
             if t.subtype in ["DEVOLUCION_VENTA", "DEVOLUCION_CLIENTE"] or t.doc_type in ["DEVOLUCION", "NOTA_CREDITO"]:
                 returns_today_usd += t.amount_usd
-            elif t.subtype == "GASTO_OPERATIVO":
-                expenses_today_usd += t.amount_usd
-                # Descontar del arqueo de gaveta si el gasto se pagó en efectivo
-                if "EFECTIVO USD" in acc_name:
-                    cash_usd_expected = max(0.0, cash_usd_expected - t.amount_usd)
-                elif "EFECTIVO VES" in acc_name:
-                    cash_ves_expected = max(0.0, cash_ves_expected - (t.amount_original if t.currency == "VES" else round(t.amount_usd * active_bcv, 2)))
+            # Nota arquitectónica: Los gastos operativos y pagos a proveedores NO se restan del Monitor en Vivo de Cajera.
+            # Se gestionan en su pestaña de Egresos y solo se cruzan con Ingresos en Flujo Integral (Directiva/Administración).
 
     # Construcción dinámica de tarjetas para todas las cuentas activas
     accounts_cards = []
@@ -497,19 +477,22 @@ def get_accumulated_sales(
     recent_records = []
 
     for t in txs:
+        sale_val = t.credit_original_amount_usd if (t.is_credit and t.credit_original_amount_usd and t.credit_original_amount_usd > 0) else t.amount_usd
         if t.movement_type == "INGRESO":
-            if t.doc_type == "FACTURA_FISCAL" or t.subtype == "VENTA_DIARIA":
+            if t.doc_type == "NOTA_ENTREGA":
                 if t.is_credit:
-                    fac_credito_usd += t.amount_usd
+                    not_credito_usd += sale_val
                 else:
-                    fac_contado_usd += t.amount_usd
-            elif t.doc_type == "NOTA_ENTREGA":
+                    not_contado_usd += sale_val
+            elif t.doc_type == "FACTURA_FISCAL" or t.subtype == "VENTA_DIARIA":
                 if t.is_credit:
-                    not_credito_usd += t.amount_usd
+                    fac_credito_usd += sale_val
                 else:
-                    not_contado_usd += t.amount_usd
+                    fac_contado_usd += sale_val
             elif t.subtype in ["COBRO_CXC", "ABONO_CXC"]:
                 total_abonos_cxc_usd += t.amount_usd
+            elif t.subtype == "RETENCION_CLIENTE_CXC":
+                total_retentions_iva_usd += t.amount_usd
             
             if t.tax_retention_amount and t.tax_retention_amount > 0:
                 total_retentions_iva_usd += t.tax_retention_amount
@@ -526,10 +509,10 @@ def get_accumulated_sales(
                 "client_name": t.client_name or t.beneficiary or "Cliente Mostrador",
                 "is_credit": t.is_credit,
                 "condition_label": "A Crédito (CxC)" if t.is_credit else "De Contado",
-                "amount_usd": round(t.amount_usd, 2),
+                "amount_usd": round(sale_val, 2),
                 "amount_original": round(t.amount_original, 2),
                 "currency": t.currency,
-                "tax_retention_amount": round(t.tax_retention_amount or 0.0, 2)
+                "tax_retention_amount": round((t.amount_usd if t.subtype == "RETENCION_CLIENTE_CXC" else (t.tax_retention_amount or 0.0)), 2)
             })
 
     total_fiscal_iva_usd = fac_contado_usd + fac_credito_usd

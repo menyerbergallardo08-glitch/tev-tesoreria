@@ -133,84 +133,66 @@ def get_cash_close_summary(
     retentions_iva_usd = 0.0
     retentions_islr_usd = 0.0
 
+    from services.treasury_ledger_service import resolve_tx_inflow_amounts, classify_inflow_channel
+
     for t in txs:
         acc = t.account
         acc_name = acc.name.upper() if acc else ""
 
         if t.movement_type == "INGRESO":
+            channel_type, channel_label, pos_bank_key = classify_inflow_channel(t)
+            cash_in_usd, cash_in_orig = resolve_tx_inflow_amounts(t, active_bcv)
+
             if t.subtype == "VENTA_DIARIA" or t.doc_type in ["FACTURA_FISCAL", "NOTA_ENTREGA", "FACTURA"]:
                 if t.is_credit:
                     # Venta a crédito: valor total vendido
                     sale_val = t.credit_original_amount_usd if (t.credit_original_amount_usd and t.credit_original_amount_usd > 0) else (t.amount_usd + (t.credit_balance_pending_usd or 0.0))
                     ventas_credito_usd += sale_val
-                    # A cobranza solo entra el abono inicial cobrado hoy
-                    if t.amount_usd and t.amount_usd > 0:
-                        ventas_cobradas_hoy_usd += t.amount_usd
+                    # A cobranza solo entra el abono inicial real cobrado hoy
+                    if cash_in_usd > 0:
+                        ventas_cobradas_hoy_usd += cash_in_usd
                 else:
                     # Venta de contado
                     ventas_contado_usd += t.amount_usd
-                    ventas_cobradas_hoy_usd += t.amount_usd
-            elif t.subtype in ["COBRO_CXC", "ABONO_CXC"]:
-                cxc_recibidas_hoy_usd += t.amount_usd
+                    ventas_cobradas_hoy_usd += cash_in_usd
+            elif t.subtype in ["COBRO_CXC", "ABONO_CXC"] and channel_type != "RETENCION_SENIAT":
+                cxc_recibidas_hoy_usd += cash_in_usd
 
-            if t.tax_retention_amount and t.tax_retention_amount > 0:
+            if channel_type == "RETENCION_SENIAT":
+                retentions_iva_usd += float(t.amount_usd or 0.0)
+            elif t.tax_retention_amount and t.tax_retention_amount > 0:
                 retentions_iva_usd += t.tax_retention_amount
 
-            # Ingresos por cuenta/gaveta
-            if "EFECTIVO USD" in acc_name:
-                cash_usd_in += t.amount_original
-            elif "EFECTIVO VES" in acc_name:
-                cash_ves_in += t.amount_original
-            elif "CASHEA" in acc_name:
-                cashea_usd += t.amount_usd
-            elif "ZELLE" in acc_name or "PANAMÁ" in acc_name or "PANAMA" in acc_name:
-                zelle_usd_in += t.amount_usd
-            elif "BINANCE" in acc_name or "USDT" in acc_name or t.currency == "USDT":
-                binance_usd_in += t.amount_usd
-            elif t.pos_terminal or "POS" in acc_name or "PUNTO" in acc_name:
-                p_term = (t.pos_terminal or acc_name).upper()
-                amt_ves = t.amount_original if t.currency == "VES" else round(t.amount_usd * active_bcv, 2)
-                if "BANESCO" in p_term:
-                    pos_breakdown["Banesco"] += t.amount_usd
-                    pos_breakdown_ves["Banesco"] += amt_ves
-                elif "BANCARIBE" in p_term:
-                    pos_breakdown["Bancaribe"] += t.amount_usd
-                    pos_breakdown_ves["Bancaribe"] += amt_ves
-                elif "VENEZUELA" in p_term or "BDV" in p_term:
-                    pos_breakdown["BDV"] += t.amount_usd
-                    pos_breakdown_ves["BDV"] += amt_ves
-                elif "BNC" in p_term:
-                    pos_breakdown["BNC"] += t.amount_usd
-                    pos_breakdown_ves["BNC"] += amt_ves
-                else:
-                    pos_breakdown["Otros"] += t.amount_usd
-                    pos_breakdown_ves["Otros"] += amt_ves
-                pos_total_usd += t.amount_usd
-                pos_total_ves += amt_ves
-            elif acc_name and "CXC" not in acc_name:
-                amt_ves = t.amount_original if t.currency == "VES" else round(t.amount_usd * active_bcv, 2)
-                bank_transfers_usd_in += t.amount_usd
-                bank_transfers_ves_in += amt_ves
+            # Ingresos por cuenta/gaveta (SOLO ENTRADAS REALES, sin incluir CXC virtual ni Retenciones SENIAT)
+            if cash_in_usd > 0:
+                if channel_type == "EFECTIVO_USD":
+                    cash_usd_in += cash_in_orig
+                elif channel_type == "EFECTIVO_VES":
+                    cash_ves_in += cash_in_orig
+                elif channel_type == "CASHEA":
+                    cashea_usd += cash_in_usd
+                elif channel_type == "ZELLE":
+                    zelle_usd_in += cash_in_usd
+                elif channel_type == "BINANCE":
+                    binance_usd_in += cash_in_usd
+                elif channel_type == "POS":
+                    amt_ves = cash_in_orig if (t.currency == "VES" or (acc and (acc.currency or "").upper() == "VES")) else round(cash_in_usd * active_bcv, 2)
+                    b_key = pos_bank_key if pos_bank_key in pos_breakdown else "Otros"
+                    pos_breakdown[b_key] += cash_in_usd
+                    pos_breakdown_ves[b_key] += amt_ves
+                    pos_total_usd += cash_in_usd
+                    pos_total_ves += amt_ves
+                elif channel_type == "PAGO_MOVIL":
+                    amt_ves = cash_in_orig if (t.currency == "VES" or (acc and (acc.currency or "").upper() == "VES")) else round(cash_in_usd * active_bcv, 2)
+                    bank_transfers_usd_in += cash_in_usd
+                    bank_transfers_ves_in += amt_ves
 
         elif t.movement_type == "EGRESO":
             if t.subtype in ["DEVOLUCION_VENTA", "DEVOLUCION_CLIENTE"] or t.doc_type in ["DEVOLUCION", "NOTA_CREDITO"]:
                 amt = t.amount_usd if (t.amount_usd and t.amount_usd > 0) else (t.credit_original_amount_usd or 0.0)
                 devoluciones_usd += amt
-            elif "EFECTIVO USD" in acc_name or "EFECTIVO VES" in acc_name:
-                expenses_caja_usd += t.amount_usd
-
-            if "EFECTIVO USD" in acc_name:
-                cash_usd_out += t.amount_original
-            elif "EFECTIVO VES" in acc_name:
-                cash_ves_out += t.amount_original
-            elif "ZELLE" in acc_name or "PANAMÁ" in acc_name or "PANAMA" in acc_name:
-                zelle_usd_out += t.amount_usd
-            elif "BINANCE" in acc_name or "USDT" in acc_name or t.currency == "USDT":
-                binance_usd_out += t.amount_usd
-            elif acc_name and "CXC" not in acc_name and not ("POS" in acc_name or "PUNTO" in acc_name):
-                amt_ves = t.amount_original if t.currency == "VES" else round(t.amount_usd * active_bcv, 2)
-                bank_transfers_usd_out += t.amount_usd
-                bank_transfers_ves_out += amt_ves
+            # Nota arquitectónica: Los gastos operativos y pagos a proveedores NO se restan del Arqueo/Cuadre de ventas de Cajera.
+            # Se gestionan en su pestaña de Egresos y solo se cruzan con Ingresos en Flujo Integral.
 
     # Venta Real Comercial del Día (Contado + Crédito - Devoluciones)
     venta_real_del_dia_usd = round(ventas_contado_usd + ventas_credito_usd - devoluciones_usd, 2)
@@ -219,62 +201,31 @@ def get_cash_close_summary(
     total_cobrado_dia_usd = round(ventas_cobradas_hoy_usd + cxc_recibidas_hoy_usd, 2)
     total_cobrado_dia_ves = round(total_cobrado_dia_usd * active_bcv, 2)
 
-    # Conversión precisa de efectivo neto a USD con tasa BCV real (para arqueo de gaveta)
-    cash_usd_net = round(cash_usd_in - cash_usd_out, 2)
-    cash_ves_net = round(cash_ves_in - cash_ves_out, 2)
-    zelle_usd_net = round(zelle_usd_in - zelle_usd_out, 2)
-    binance_usd_net = round(binance_usd_in - binance_usd_out, 2)
-    bank_transfers_usd_net = round(bank_transfers_usd_in - bank_transfers_usd_out, 2)
-    bank_transfers_ves_net = round(bank_transfers_ves_in - bank_transfers_ves_out, 2)
+    # Entradas puras del turno por gaveta/canal (sin restar egresos de gastos/proveedores)
+    cash_usd_net = round(cash_usd_in, 2)
+    cash_ves_net = round(cash_ves_in, 2)
+    zelle_usd_net = round(zelle_usd_in, 2)
+    binance_usd_net = round(binance_usd_in, 2)
+    bank_transfers_usd_net = round(bank_transfers_usd_in, 2)
+    bank_transfers_ves_net = round(bank_transfers_ves_in, 2)
     total_collected_real_usd = total_cobrado_dia_usd
 
-    # Auditoría detallada de cobros para administración (Sra. Yurima / Cajera)
+    # Auditoría detallada de cobros del turno (EXCLUSIVO INGRESOS / COBROS)
     transactions_audit = []
     sorted_txs = sorted(txs, key=lambda x: x.id, reverse=True)
     for t in sorted_txs:
+        if t.movement_type != "INGRESO":
+            continue
+        channel_type, channel_label, _ = classify_inflow_channel(t)
+        cash_in_usd, cash_in_orig = resolve_tx_inflow_amounts(t, active_bcv)
         acc = t.account
-        acc_name = acc.name.upper() if acc else ""
-        channel_type = "OTRO"
-        channel_label = acc.name if acc else "Caja"
 
-        if t.movement_type == "EGRESO":
-            channel_type = "EGRESO"
-            channel_label = f"Egreso / {acc.name if acc else 'Caja'}"
+        if channel_type in ("CXC", "RETENCION_SENIAT", "NOTA_CREDITO"):
+            amt_usd = round(float(t.amount_usd or 0.0), 2)
+            amt_ves = round(amt_usd * active_bcv, 2)
         else:
-            if t.pos_terminal or "POS" in acc_name or "PUNTO" in acc_name:
-                channel_type = "POS"
-                p_term = (t.pos_terminal or acc_name).upper()
-                if "BANESCO" in p_term:
-                    channel_label = "POS Banesco"
-                elif "BANCARIBE" in p_term:
-                    channel_label = "POS Bancaribe"
-                elif "VENEZUELA" in p_term or "BDV" in p_term:
-                    channel_label = "POS BDV"
-                elif "BNC" in p_term:
-                    channel_label = "POS BNC"
-                else:
-                    channel_label = f"POS {t.pos_terminal or 'General'}"
-            elif "EFECTIVO USD" in acc_name:
-                channel_type = "EFECTIVO_USD"
-                channel_label = "Gaveta USD"
-            elif "EFECTIVO VES" in acc_name:
-                channel_type = "EFECTIVO_VES"
-                channel_label = "Gaveta VES"
-            elif "CASHEA" in acc_name:
-                channel_type = "CASHEA"
-                channel_label = "Cashea BNC"
-            elif "ZELLE" in acc_name or "PANAMÁ" in acc_name or "PANAMA" in acc_name:
-                channel_type = "ZELLE"
-                channel_label = "Zelle ($ USD)"
-            elif "BINANCE" in acc_name or "USDT" in acc_name or t.currency == "USDT":
-                channel_type = "BINANCE"
-                channel_label = "Binance USDT"
-            elif acc_name and "CXC" not in acc_name:
-                channel_type = "PAGO_MOVIL"
-                channel_label = f"Pago Móvil / {acc.name}"
-
-        amt_usd = round(t.amount_usd or 0.0, 2)
-        amt_ves = round(t.amount_original if t.currency == "VES" else (amt_usd * active_bcv), 2)
+            amt_usd = cash_in_usd
+            amt_ves = cash_in_orig if (t.currency == "VES" or (acc and (acc.currency or "").upper() == "VES")) else round(amt_usd * active_bcv, 2)
 
         transactions_audit.append({
             "id": t.id,
@@ -370,7 +321,7 @@ def get_cash_close_summary(
             "total_collected_real_usd": total_collected_real_usd
         },
         "transactions_audit": transactions_audit,
-        "transactions_count": len(txs)
+        "transactions_count": len(transactions_audit)
     }
 
 @cash_close_legacy_router.post("")
