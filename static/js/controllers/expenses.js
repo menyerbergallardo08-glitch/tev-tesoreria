@@ -81,11 +81,21 @@ window.TEVExpenses = {
               active: false,
               currency: 'USD',
               total_invoice: '',
-              discount_type: 'percent',
-              discount_value: '',
+              apply_discount_after_nc: true,
+              items: [
+                { kind: 'PRONTO_PAGO', mode: 'percent', value: '', doc_ref: '', computed_amount: 0 }
+              ],
+              nc_total: 0,
+              subtotal_after_nc: 0,
+              discount_total: 0,
               discount_amount: 0,
               net_to_pay: 0
             };
+          }
+          if (!Array.isArray(this.discountAssistant.items) || this.discountAssistant.items.length === 0) {
+            this.discountAssistant.items = [
+              { kind: 'PRONTO_PAGO', mode: 'percent', value: '', doc_ref: '', computed_amount: 0 }
+            ];
           }
           this.discountAssistant.active = !this.discountAssistant.active;
           if (this.discountAssistant.active) {
@@ -93,21 +103,105 @@ window.TEVExpenses = {
           }
         },
 
+        addDeductionItem(defaultKind = 'NOTA_CREDITO') {
+          if (!this.discountAssistant) this.toggleDiscountAssistant();
+          if (!Array.isArray(this.discountAssistant.items)) this.discountAssistant.items = [];
+          const defaultMode = defaultKind === 'NOTA_CREDITO' ? 'amount' : 'percent';
+          this.discountAssistant.items.push({
+            kind: defaultKind,
+            mode: defaultMode,
+            value: '',
+            doc_ref: '',
+            computed_amount: 0
+          });
+          this.recalculateDiscount();
+        },
+
+        removeDeductionItem(idx) {
+          if (!this.discountAssistant || !Array.isArray(this.discountAssistant.items)) return;
+          if (this.discountAssistant.items.length > 1) {
+            this.discountAssistant.items.splice(idx, 1);
+            this.recalculateDiscount();
+          }
+        },
+
+        buildDeductionsDescriptionSuffix() {
+          const da = this.discountAssistant;
+          if (!da || !da.active || !(da.discount_amount > 0)) return '';
+          const parts = [];
+          for (const it of (da.items || [])) {
+            const amt = parseFloat(it.computed_amount) || 0;
+            if (amt <= 0) continue;
+            const ref = (it.doc_ref || '').trim();
+            if (it.kind === 'NOTA_CREDITO') {
+              parts.push(`NC${ref ? ' #' + ref : ''}: -${amt.toFixed(2)}`);
+            } else if (it.kind === 'PRONTO_PAGO') {
+              const tag = it.mode === 'percent' ? `-${it.value}%` : 'Fijo';
+              parts.push(`Desc. Pronto Pago (${tag}): -${amt.toFixed(2)}`);
+            } else {
+              parts.push(`Ajuste${ref ? ' (' + ref + ')' : ''}: -${amt.toFixed(2)}`);
+            }
+          }
+          if (parts.length === 0) return '';
+          const curr = da.currency || 'USD';
+          return ` [Deducciones Factura (${curr}): Total ${da.total_invoice} | ${parts.join(' | ')} | Neto Pagado: ${(da.net_to_pay || 0).toFixed(2)}]`;
+        },
+
         recalculateDiscount() {
           if (!this.discountAssistant || !this.discountAssistant.active) return;
-          const tot = this.parseAmount(this.discountAssistant.total_invoice);
-          const val = this.parseAmount(this.discountAssistant.discount_value);
-          let discAmt = 0;
-          if (this.discountAssistant.discount_type === 'percent') {
-            discAmt = Math.round(tot * (val / 100) * 100) / 100;
-          } else {
-            discAmt = Math.min(tot, val);
+          const da = this.discountAssistant;
+          if (!Array.isArray(da.items) || da.items.length === 0) {
+            da.items = [{ kind: 'PRONTO_PAGO', mode: 'percent', value: '', doc_ref: '', computed_amount: 0 }];
           }
-          const net = Math.max(0, Math.round((tot - discAmt) * 100) / 100);
-          this.discountAssistant.discount_amount = discAmt;
-          this.discountAssistant.net_to_pay = net;
-          if (net > 0) {
-            const assistantCurr = this.discountAssistant.currency || 'USD';
+          const tot = this.parseAmount(da.total_invoice);
+          let ncTotal = 0;
+          let discTotal = 0;
+
+          // 1. Primero calcular Notas de Crédito
+          for (const it of da.items) {
+            if (it.kind !== 'NOTA_CREDITO') continue;
+            const val = this.parseAmount(it.value);
+            let amt = 0;
+            if (it.mode === 'percent') {
+              amt = Math.round(tot * (val / 100) * 100) / 100;
+            } else {
+              amt = val;
+            }
+            amt = Math.max(0, Math.min(amt, Math.max(0, Math.round((tot - ncTotal) * 100) / 100)));
+            it.computed_amount = Math.round(amt * 100) / 100;
+            ncTotal = Math.round((ncTotal + it.computed_amount) * 100) / 100;
+          }
+
+          const subtotalAfterNc = Math.max(0, Math.round((tot - ncTotal) * 100) / 100);
+          const discountBase = (da.apply_discount_after_nc !== false) ? subtotalAfterNc : tot;
+
+          // 2. Luego calcular Descuentos Pronto Pago y Otros Ajustes
+          for (const it of da.items) {
+            if (it.kind === 'NOTA_CREDITO') continue;
+            const val = this.parseAmount(it.value);
+            let amt = 0;
+            if (it.mode === 'percent') {
+              amt = Math.round(discountBase * (val / 100) * 100) / 100;
+            } else {
+              amt = val;
+            }
+            const maxAvail = Math.max(0, Math.round((tot - ncTotal - discTotal) * 100) / 100);
+            amt = Math.max(0, Math.min(amt, maxAvail));
+            it.computed_amount = Math.round(amt * 100) / 100;
+            discTotal = Math.round((discTotal + it.computed_amount) * 100) / 100;
+          }
+
+          const totalDed = Math.round((ncTotal + discTotal) * 100) / 100;
+          const net = Math.max(0, Math.round((tot - totalDed) * 100) / 100);
+
+          da.nc_total = ncTotal;
+          da.subtotal_after_nc = subtotalAfterNc;
+          da.discount_total = discTotal;
+          da.discount_amount = totalDed;
+          da.net_to_pay = net;
+
+          if (tot > 0) {
+            const assistantCurr = da.currency || 'USD';
             if (assistantCurr === 'USD' && this.selectedAccountCurrency === 'VES') {
               this.form.amount_usd = net;
               this.recalculateExpenseUsd('usd');
@@ -302,11 +396,7 @@ window.TEVExpenses = {
             if (isRetActive && retAmt > 0) {
               extraDesc += ` [Retención SENIAT: Factura: ${this.retentionAssistant.total_invoice} | Ret. IVA: ${this.retentionAssistant.ret_iva_amt} | Ret. ISLR: ${this.retentionAssistant.ret_islr_amt}]`;
             }
-            const isDiscActive = this.discountAssistant && this.discountAssistant.active;
-            if (isDiscActive && this.discountAssistant.discount_amount > 0) {
-              const dLabel = this.discountAssistant.discount_type === 'percent' ? `${this.discountAssistant.discount_value}%` : `${this.discountAssistant.discount_value}`;
-              extraDesc += ` [Descuento Pronto Pago: -${dLabel} (Monto: ${this.discountAssistant.discount_amount}) | Factura: ${this.discountAssistant.total_invoice}]`;
-            }
+            extraDesc += this.buildDeductionsDescriptionSuffix();
 
             const res = await fetch('/api/transactions/batch-expense', {
               method: 'POST',
@@ -340,7 +430,16 @@ window.TEVExpenses = {
             this.form.beneficiary = '';
             this.form.description = '';
             if (this.retentionAssistant) this.retentionAssistant.active = false;
-            if (this.discountAssistant) this.discountAssistant.active = false;
+            if (this.discountAssistant) {
+              this.discountAssistant.active = false;
+              this.discountAssistant.total_invoice = '';
+              this.discountAssistant.items = [{ kind: 'PRONTO_PAGO', mode: 'percent', value: '', doc_ref: '', computed_amount: 0 }];
+              this.discountAssistant.nc_total = 0;
+              this.discountAssistant.subtotal_after_nc = 0;
+              this.discountAssistant.discount_total = 0;
+              this.discountAssistant.discount_amount = 0;
+              this.discountAssistant.net_to_pay = 0;
+            }
             await this.loadTransactions();
             await this.loadAccounts();
             if (typeof this.loadLiveMonitor === 'function') await this.loadLiveMonitor();
@@ -431,11 +530,7 @@ window.TEVExpenses = {
             if (isRetActive && retAmt > 0) {
               extraDesc += ` [Retención SENIAT: Factura: ${this.retentionAssistant.total_invoice} | Ret. IVA: ${this.retentionAssistant.ret_iva_amt} | Ret. ISLR: ${this.retentionAssistant.ret_islr_amt} | Neto Pagado: ${this.form.amount_original}]`;
             }
-            const isDiscActive = this.discountAssistant && this.discountAssistant.active;
-            if (isDiscActive && this.discountAssistant.discount_amount > 0) {
-              const dLabel = this.discountAssistant.discount_type === 'percent' ? `${this.discountAssistant.discount_value}%` : `${this.discountAssistant.discount_value}`;
-              extraDesc += ` [Descuento Pronto Pago: -${dLabel} (Monto: ${this.discountAssistant.discount_amount}) | Factura: ${this.discountAssistant.total_invoice} | Neto Pagado: ${this.form.amount_original}]`;
-            }
+            extraDesc += this.buildDeductionsDescriptionSuffix();
 
             const finalRate = (curr === 'VES') ? (parseFloat(this.form.exchange_rate) || parseFloat(this.bcvRate) || 1.0) : 1.0;
             const finalUsd = (curr === 'VES') ? (parseFloat(this.form.amount_usd) || (Math.round((parseFloat(this.form.amount_original) / finalRate) * 100) / 100)) : parseFloat(this.form.amount_original);
@@ -493,7 +588,10 @@ window.TEVExpenses = {
             if (this.discountAssistant) {
               this.discountAssistant.active = false;
               this.discountAssistant.total_invoice = '';
-              this.discountAssistant.discount_value = '';
+              this.discountAssistant.items = [{ kind: 'PRONTO_PAGO', mode: 'percent', value: '', doc_ref: '', computed_amount: 0 }];
+              this.discountAssistant.nc_total = 0;
+              this.discountAssistant.subtotal_after_nc = 0;
+              this.discountAssistant.discount_total = 0;
               this.discountAssistant.discount_amount = 0;
               this.discountAssistant.net_to_pay = 0;
             }

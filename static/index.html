@@ -33,14 +33,14 @@
   <link rel="stylesheet" href="/static/css/styles.css">
   <!-- Logica y Estado Reactivo Alpine.js Desacoplado -->
     <!-- Modulos de Arquitectura Desacoplada (<600 lineas cada uno) -->
-  <script src="/static/js/state.js?v=2.6.3"></script>
-  <script src="/static/js/controllers/auth_core.js?v=2.6.3"></script>
-  <script src="/static/js/controllers/pos_sales.js?v=2.6.3"></script>
-  <script src="/static/js/controllers/cxc_collections.js?v=2.6.3"></script>
-  <script src="/static/js/controllers/cash_close.js?v=2.6.3"></script>
-  <script src="/static/js/controllers/expenses.js?v=2.6.3"></script>
-  <script src="/static/js/controllers/reports.js?v=2.6.3"></script>
-  <script src="/static/js/app_orchestrator.js?v=2.6.3"></script>
+  <script src="/static/js/state.js?v=2.6.4"></script>
+  <script src="/static/js/controllers/auth_core.js?v=2.6.4"></script>
+  <script src="/static/js/controllers/pos_sales.js?v=2.6.4"></script>
+  <script src="/static/js/controllers/cxc_collections.js?v=2.6.4"></script>
+  <script src="/static/js/controllers/cash_close.js?v=2.6.4"></script>
+  <script src="/static/js/controllers/expenses.js?v=2.6.4"></script>
+  <script src="/static/js/controllers/reports.js?v=2.6.4"></script>
+  <script src="/static/js/app_orchestrator.js?v=2.6.4"></script>
   <style>[x-cloak] { display: none !important; }</style>
 </head>
 <body class="bg-slate-50 text-gray-800 min-h-screen" x-data="app()" x-init="initApp()">
@@ -1526,7 +1526,7 @@
               </div>
             </div>
 
-            <!-- 4.2 ASISTENTE DE DESCUENTO POR PRONTO PAGO -->
+            <!-- 4.2 ASISTENTE DE NOTAS DE CRÉDITO Y DESCUENTO POR PRONTO PAGO (MÚLTIPLES LÍNEAS) -->
             <div x-show="form.movement_type === 'EGRESO' && (form.subtype === 'PAGO_PROVEEDOR' || form.subtype === 'GASTO_OPERATIVO')" 
                  class="p-4 rounded-2xl border transition-all"
                  :class="discountAssistant?.active ? 'bg-indigo-50/90 border-indigo-300 ring-2 ring-indigo-200' : 'bg-slate-50/80 border-slate-200'">
@@ -1534,8 +1534,8 @@
                 <div class="flex items-center gap-2.5">
                   <span class="text-xl">🎁</span>
                   <div>
-                    <p class="text-xs font-black text-gray-900">Descuento Comercial / Pronto Pago</p>
-                    <p class="text-[11px] text-gray-500">Descontar automáticamente beneficio por pronto pago (ej: 5%, 10% o monto fijo)</p>
+                    <p class="text-xs font-black text-gray-900">Notas de Crédito & Descuento Comercial / Pronto Pago</p>
+                    <p class="text-[11px] text-gray-500">Aplica una o varias Notas de Crédito (monto fijo) y/o Descuentos por Pronto Pago (% o fijo) separados contablemente</p>
                   </div>
                 </div>
                 <div class="flex items-center gap-2">
@@ -1549,9 +1549,9 @@
                 </div>
               </div>
 
-              <!-- PANEL ASISTIDO DE DESCUENTO -->
+              <!-- PANEL ASISTIDO MULTILÍNEA DE NOTAS DE CRÉDITO Y DESCUENTOS -->
               <div x-show="discountAssistant?.active" class="mt-4 pt-4 border-t border-indigo-200 space-y-4">
-                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                   <div>
                     <label class="block text-xs font-bold text-indigo-950 mb-1">Moneda Factura:</label>
                     <select x-model="discountAssistant.currency" @change="recalculateDiscount()"
@@ -1567,28 +1567,84 @@
                            placeholder="0.00"
                            class="w-full input-large border border-indigo-300 bg-white font-bold text-xs sm:text-sm">
                   </div>
-                  <div>
-                    <label class="block text-xs font-bold text-indigo-950 mb-1">Tipo de Descuento:</label>
-                    <select x-model="discountAssistant.discount_type" @change="recalculateDiscount()"
-                            class="w-full input-large border border-indigo-300 bg-white font-bold text-xs sm:text-sm">
-                      <option value="percent">Porcentaje (%)</option>
-                      <option value="amount">Monto Fijo</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label class="block text-xs font-bold text-indigo-950 mb-1" x-text="discountAssistant.discount_type === 'percent' ? 'Porcentaje (%):' : 'Monto Descuento:'"></label>
-                    <input type="text" inputmode="decimal" x-model="discountAssistant.discount_value" 
-                           @input="recalculateDiscount()"
-                           :placeholder="discountAssistant.discount_type === 'percent' ? 'Ej: 10' : 'Ej: 50.00'"
-                           class="w-full input-large border border-indigo-300 bg-white font-bold text-xs sm:text-sm">
+                  <div class="p-2.5 bg-white border border-indigo-200 rounded-xl flex items-center gap-2">
+                    <input type="checkbox" id="chk-disc-after-nc" x-model="discountAssistant.apply_discount_after_nc" @change="recalculateDiscount()"
+                           class="w-4 h-4 text-indigo-600 rounded border-indigo-300">
+                    <label for="chk-disc-after-nc" class="text-[11px] font-bold text-indigo-950 leading-tight cursor-pointer">
+                      Calcular % de pronto pago sobre saldo después de Nota de Crédito
+                    </label>
                   </div>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                <!-- Lista dinámica de Notas de Crédito y Descuentos -->
+                <div class="space-y-2.5">
+                  <template x-for="(it, idx) in (discountAssistant.items || [])" :key="idx">
+                    <div class="p-3 bg-white rounded-xl border border-indigo-200 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                      <div class="sm:col-span-3">
+                        <label class="block text-[11px] font-bold text-indigo-950 mb-1" x-text="'Concepto #' + (idx + 1) + ':'"></label>
+                        <select x-model="it.kind" @change="if(it.kind === 'NOTA_CREDITO'){ it.mode = 'amount'; } recalculateDiscount()"
+                                class="w-full p-2 border border-indigo-300 rounded-xl text-xs font-bold bg-white">
+                          <option value="NOTA_CREDITO">📄 Nota de Crédito</option>
+                          <option value="PRONTO_PAGO">🎁 Desc. Pronto Pago</option>
+                          <option value="OTRO_AJUSTE">➖ Otro Ajuste / Rebaja</option>
+                        </select>
+                      </div>
+                      <div class="sm:col-span-2">
+                        <label class="block text-[11px] font-bold text-indigo-950 mb-1">Modo:</label>
+                        <select x-model="it.mode" @change="recalculateDiscount()"
+                                class="w-full p-2 border border-indigo-300 rounded-xl text-xs font-bold bg-white">
+                          <option value="percent">Porcentaje (%)</option>
+                          <option value="amount">Monto Fijo</option>
+                        </select>
+                      </div>
+                      <div class="sm:col-span-2">
+                        <label class="block text-[11px] font-bold text-indigo-950 mb-1" x-text="it.mode === 'percent' ? 'Porcentaje (%):' : 'Monto:'"></label>
+                        <input type="text" inputmode="decimal" x-model="it.value" @input="recalculateDiscount()"
+                               :placeholder="it.mode === 'percent' ? 'Ej: 40' : 'Ej: 150.00'"
+                               class="w-full p-2 border border-indigo-300 rounded-xl text-xs font-black text-indigo-950 bg-white">
+                      </div>
+                      <div class="sm:col-span-2">
+                        <label class="block text-[11px] font-bold text-gray-700 mb-1" x-text="it.kind === 'NOTA_CREDITO' ? 'N° Nota Crédito:' : 'Ref / Detalle:'"></label>
+                        <input type="text" x-model="it.doc_ref"
+                               :placeholder="it.kind === 'NOTA_CREDITO' ? 'Ej: NC-0045' : 'Opcional'"
+                               class="w-full p-2 border border-gray-300 rounded-xl text-xs font-bold bg-white">
+                      </div>
+                      <div class="sm:col-span-2">
+                        <label class="block text-[11px] font-bold text-gray-500 mb-1">Deducido:</label>
+                        <div class="p-2 bg-indigo-50 border border-indigo-200 rounded-xl text-xs font-black text-indigo-900 text-right"
+                             x-text="'- ' + formatNumber(it.computed_amount || 0)"></div>
+                      </div>
+                      <div class="sm:col-span-1 flex justify-end">
+                        <button type="button" @click="removeDeductionItem(idx)" x-show="(discountAssistant.items || []).length > 1"
+                                class="p-2 text-rose-600 hover:bg-rose-50 rounded-xl font-black text-xs cursor-pointer" title="Quitar línea">✕</button>
+                      </div>
+                    </div>
+                  </template>
+                </div>
+
+                <!-- Botones para agregar NC o Descuento adicional -->
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" @click="addDeductionItem('NOTA_CREDITO')"
+                          class="px-3 py-2 bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 rounded-xl text-xs font-black transition cursor-pointer">
+                    ➕ Agregar Nota de Crédito
+                  </button>
+                  <button type="button" @click="addDeductionItem('PRONTO_PAGO')"
+                          class="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black transition cursor-pointer">
+                    ➕ Agregar Descuento Pronto Pago
+                  </button>
+                </div>
+
+                <!-- Tarjetas Resumen en Cascada -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                  <div class="p-2.5 bg-amber-50 border border-amber-300 rounded-xl text-center">
+                    <span class="block text-[11px] font-bold text-amber-900">NOTAS DE CRÉDITO</span>
+                    <span class="text-base font-black text-amber-800" x-text="'- ' + formatNumber(discountAssistant.nc_total || 0)"></span>
+                    <span class="block text-[10px] text-amber-700" x-text="'Subtotal tras NC: ' + formatNumber(discountAssistant.subtotal_after_nc || 0)"></span>
+                  </div>
                   <div class="p-2.5 bg-indigo-100/70 border border-indigo-300 rounded-xl text-center">
-                    <span class="block text-[11px] font-bold text-indigo-900">AHORRO / DESCUENTO</span>
-                    <span class="text-base font-black text-indigo-800" x-text="'- ' + formatNumber(discountAssistant.discount_amount || 0)"></span>
-                    <span class="block text-[10px] text-indigo-700">Deducido de la factura</span>
+                    <span class="block text-[11px] font-bold text-indigo-900">DESCUENTOS / PRONTO PAGO</span>
+                    <span class="text-base font-black text-indigo-800" x-text="'- ' + formatNumber(discountAssistant.discount_total || 0)"></span>
+                    <span class="block text-[10px] text-indigo-700">Beneficio comercial aplicado</span>
                   </div>
                   <div class="p-2.5 bg-emerald-50 border border-emerald-300 rounded-xl text-center">
                     <span class="block text-[11px] font-bold text-emerald-800">NETO REAL A DESEMBOLSAR</span>

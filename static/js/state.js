@@ -57,8 +57,13 @@ window.TEVState = {
           active: false,
           currency: 'USD',
           total_invoice: '',
-          discount_type: 'percent', // 'percent' | 'amount'
-          discount_value: '',
+          apply_discount_after_nc: true,
+          items: [
+            { kind: 'PRONTO_PAGO', mode: 'percent', value: '', doc_ref: '', computed_amount: 0 }
+          ],
+          nc_total: 0,
+          subtotal_after_nc: 0,
+          discount_total: 0,
           discount_amount: 0,
           net_to_pay: 0
         },

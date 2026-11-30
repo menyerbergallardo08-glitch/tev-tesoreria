@@ -312,8 +312,8 @@ def get_live_monitor(
             s_class = "text-sky-700"
             fmt = f"Bs. {val_orig:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
         elif "BINANCE" in name_u or curr == "USDT" or "USDT" in name_u:
-            val_usd = max(usdt_usd, account_funds[a.id]["usd"])
-            val_orig = val_usd
+            val_usd = account_funds[a.id]["usd"]
+            val_orig = account_funds[a.id]["orig"]
             icon = "🪙"
             sub = "Billetera Binance USDT"
             c_class = "bg-amber-500/10 border-amber-500/30"
@@ -322,17 +322,17 @@ def get_live_monitor(
             s_class = "text-amber-700"
             fmt = f"${val_usd:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
         elif "ZELLE" in name_u or "PANAMÁ" in name_u or "PANAMA" in name_u:
-            val_usd = max(zelle_usd, account_funds[a.id]["usd"])
-            val_orig = val_usd
-            icon = "💵"
-            sub = "Transferencia Zelle / USD"
+            val_usd = account_funds[a.id]["usd"]
+            val_orig = account_funds[a.id]["orig"]
+            icon = "🏦" if ("PANAMÁ" in name_u or "PANAMA" in name_u) else "💵"
+            sub = "Banco Panamá / USD" if ("PANAMÁ" in name_u or "PANAMA" in name_u) else "Transferencia Zelle / USD"
             c_class = "bg-teal-50 border-teal-200"
             t_class = "text-teal-800"
             a_class = "text-teal-950"
             s_class = "text-teal-700"
             fmt = f"${val_usd:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
         elif "CASHEA" in name_u:
-            val_usd = max(cashea_usd, account_funds[a.id]["usd"])
+            val_usd = account_funds[a.id]["usd"]
             val_orig = account_funds[a.id]["orig"]
             icon = "🟡"
             sub = "BNC Cashea"
