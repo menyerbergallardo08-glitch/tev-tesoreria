@@ -100,11 +100,94 @@ window.TEVCashClose = {
           return roundNumber(this.filteredCuadreTransactions().reduce((acc, t) => acc + (t.amount_ves || 0), 0), 2);
         },
 
+        setCommissionsFilterMode(mode) {
+          this.commissionsFilterMode = mode;
+          const today = new Date().toISOString().split('T')[0];
+          if (mode === 'dia' && !this.commissionsDate) {
+            this.commissionsDate = today;
+          } else if (mode === 'semana' && (!this.commissionsWeekStart || !this.commissionsWeekEnd)) {
+            this.setCommissionsCurrentWeek();
+            return;
+          } else if (mode === 'rango') {
+            if (!this.commissionsDateFrom) this.commissionsDateFrom = today.slice(0, 7) + '-01';
+            if (!this.commissionsDateTo) this.commissionsDateTo = today;
+          } else if (mode === 'mes' && !this.commissionsMonth) {
+            this.commissionsMonth = today.slice(0, 7);
+          }
+          this.loadCommissions();
+        },
+
+        setCommissionsCurrentWeek() {
+          const now = new Date();
+          const day = now.getDay();
+          const diff = now.getDate() - day + (day === 0 ? -6 : 1);
+          const mon = new Date(now.getFullYear(), now.getMonth(), diff);
+          const sun = new Date(now.getFullYear(), now.getMonth(), diff + 6);
+          const fmt = (dt) => {
+            const y = dt.getFullYear();
+            const m = String(dt.getMonth() + 1).padStart(2, '0');
+            const d = String(dt.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+          };
+          this.commissionsWeekStart = fmt(mon);
+          this.commissionsWeekEnd = fmt(sun);
+          this.commissionsFilterMode = 'semana';
+          this.loadCommissions();
+        },
+
+        shiftCommissionsWeek(deltaWeeks) {
+          const base = this.commissionsWeekStart ? new Date(this.commissionsWeekStart + 'T12:00:00') : new Date();
+          base.setDate(base.getDate() + (deltaWeeks * 7));
+          const day = base.getDay();
+          const diff = base.getDate() - day + (day === 0 ? -6 : 1);
+          const mon = new Date(base.getFullYear(), base.getMonth(), diff);
+          const sun = new Date(base.getFullYear(), base.getMonth(), diff + 6);
+          const fmt = (dt) => {
+            const y = dt.getFullYear();
+            const m = String(dt.getMonth() + 1).padStart(2, '0');
+            const d = String(dt.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+          };
+          this.commissionsWeekStart = fmt(mon);
+          this.commissionsWeekEnd = fmt(sun);
+          this.loadCommissions();
+        },
+
+        selectCommissionsWeekFromDate(dateStr) {
+          if (!dateStr) return;
+          const d = new Date(dateStr + 'T12:00:00');
+          const day = d.getDay();
+          const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+          const mon = new Date(d.getFullYear(), d.getMonth(), diff);
+          const sun = new Date(d.getFullYear(), d.getMonth(), diff + 6);
+          const fmt = (dt) => {
+            const y = dt.getFullYear();
+            const m = String(dt.getMonth() + 1).padStart(2, '0');
+            const dd = String(dt.getDate()).padStart(2, '0');
+            return `${y}-${m}-${dd}`;
+          };
+          this.commissionsWeekStart = fmt(mon);
+          this.commissionsWeekEnd = fmt(sun);
+          this.loadCommissions();
+        },
+
         async loadCommissions() {
           try {
             this.isLoadingCommissions = true;
             const token = this.getToken();
-            const res = await fetch(`/api/commissions?month=${this.commissionsMonth}`, {
+            const mode = this.commissionsFilterMode || 'semana';
+            let url = '/api/commissions?';
+            if (mode === 'dia') {
+              const d = this.commissionsDate || new Date().toISOString().split('T')[0];
+              url += `start_date=${encodeURIComponent(d)}&end_date=${encodeURIComponent(d)}`;
+            } else if (mode === 'semana') {
+              url += `start_date=${encodeURIComponent(this.commissionsWeekStart)}&end_date=${encodeURIComponent(this.commissionsWeekEnd)}`;
+            } else if (mode === 'rango') {
+              url += `start_date=${encodeURIComponent(this.commissionsDateFrom)}&end_date=${encodeURIComponent(this.commissionsDateTo)}`;
+            } else {
+              url += `month=${encodeURIComponent(this.commissionsMonth)}`;
+            }
+            const res = await fetch(url, {
               headers: { 'Authorization': 'Bearer ' + token }
             });
             if (res.ok) {

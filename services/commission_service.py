@@ -88,8 +88,17 @@ def calculate_commissions(db: Session, start_date: datetime.date, end_date: date
         "transaction_count": 0
     }
 
+    # Pre-cargar mapa de vendedores de facturas padre para abonos CxC históricos sin seller_code
+    parent_ids = {t.parent_transaction_id for t in txs if not (t.seller_code or "").strip() and t.parent_transaction_id}
+    parent_seller_map = {}
+    if parent_ids:
+        parents = db.query(Transaction.id, Transaction.seller_code).filter(Transaction.id.in_(parent_ids)).all()
+        parent_seller_map = {pid: (scode or "").strip() for pid, scode in parents if scode}
+
     for t in txs:
         raw_code = (t.seller_code or "").strip()
+        if not raw_code and t.parent_transaction_id:
+            raw_code = parent_seller_map.get(t.parent_transaction_id, "")
         target = sellers_data.get(raw_code) if raw_code in sellers_data else unassigned
         target["transaction_count"] += 1
 

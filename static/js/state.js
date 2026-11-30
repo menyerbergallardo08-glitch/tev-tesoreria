@@ -272,6 +272,24 @@ window.TEVState = {
           tax_retention_proof: ''
         },
         commissionsData: null,
+        commissionsFilterMode: 'semana', // 'dia' | 'semana' | 'rango' | 'mes'
+        commissionsDate: new Date().toISOString().split('T')[0],
+        commissionsWeekStart: (() => {
+          const d = new Date();
+          const day = d.getDay();
+          const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+          const mon = new Date(d.getFullYear(), d.getMonth(), diff);
+          return mon.toISOString().split('T')[0];
+        })(),
+        commissionsWeekEnd: (() => {
+          const d = new Date();
+          const day = d.getDay();
+          const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+          const sun = new Date(d.getFullYear(), d.getMonth(), diff + 6);
+          return sun.toISOString().split('T')[0];
+        })(),
+        commissionsDateFrom: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
+        commissionsDateTo: new Date().toISOString().split('T')[0],
         commissionsMonth: new Date().toISOString().slice(0, 7),
         commissionsSubTab: 'liquidacion',
         isLoadingCommissions: false,
