@@ -188,10 +188,16 @@ def get_live_monitor(
                 else:
                     cash_in_orig = t.amount_original
             else:
-                # En venta a crédito, a caja solo entra el abono inicial (total - pendiente)
-                downpayment_usd = max(0.0, sale_value - (t.credit_balance_pending_usd or 0.0))
+                # En venta a crédito, a caja solo entra el abono inicial real registrado (t.amount_usd),
+                # NUNCA (sale_value - credit_balance_pending_usd) porque los abonos posteriores modifican el pendiente
+                # y ya se contabilizan en sus propios registros ABONO_CXC.
+                is_cxc_virtual = (acc is not None and ((acc.account_type or "").upper() == "CXC" or "CXC" in acc_name))
+                downpayment_usd = 0.0 if is_cxc_virtual else float(t.amount_usd or 0.0)
                 cash_in_usd = downpayment_usd
-                cash_in_orig = round(downpayment_usd * (t.exchange_rate or active_bcv), 2) if t.currency == "VES" else downpayment_usd
+                if acc and (acc.currency or "").upper() == "VES" and (t.exchange_rate or 0) <= 1.0 and abs((t.amount_original or 0) - downpayment_usd) < 0.05:
+                    cash_in_orig = round(downpayment_usd * active_bcv, 2)
+                else:
+                    cash_in_orig = round(downpayment_usd * (t.exchange_rate or active_bcv), 2) if t.currency == "VES" else downpayment_usd
 
             if cash_in_usd > 0:
                 if "EFECTIVO USD" in acc_name:
@@ -313,7 +319,7 @@ def get_live_monitor(
             t_class = "text-sky-800"
             a_class = "text-sky-950"
             s_class = "text-sky-700"
-            fmt = f"Bs. {val_orig:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+            fmt = "Bs. " + f"{val_orig:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
         elif "BINANCE" in name_u or curr == "USDT" or "USDT" in name_u:
             val_usd = account_funds[a.id]["usd"]
             val_orig = account_funds[a.id]["orig"]
@@ -383,7 +389,7 @@ def get_live_monitor(
             a_class = "text-slate-950"
             s_class = "text-slate-600"
             if curr == "VES":
-                fmt = f"Bs. {val_orig:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+                fmt = "Bs. " + f"{val_orig:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
             else:
                 fmt = f"${val_usd:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
