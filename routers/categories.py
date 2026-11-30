@@ -26,6 +26,7 @@ def list_categories(
         spent = db.query(func.sum(Transaction.amount_usd)).filter(
             Transaction.category_id == cat.id,
             Transaction.movement_type == 'EGRESO',
+            Transaction.subtype == 'GASTO_OPERATIVO',
             Transaction.status != 'ANULADO',
             func.to_char(Transaction.date, 'YYYY-MM') == month if db.bind.dialect.name == 'postgresql' else func.strftime('%Y-%m', Transaction.date) == month
         ).scalar() or 0.0

@@ -155,6 +155,7 @@ def get_cash_flow(
         cat_spent = db.query(func.coalesce(func.sum(Transaction.amount_usd), 0.0)).filter(
             Transaction.category_id == cat.id,
             Transaction.movement_type == "EGRESO",
+            Transaction.subtype == "GASTO_OPERATIVO",
             Transaction.status != "ANULADO",
             Transaction.date >= start_date,
             Transaction.date <= end_date

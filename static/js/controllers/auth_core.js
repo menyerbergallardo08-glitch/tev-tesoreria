@@ -179,6 +179,199 @@ window.TEVAuthCore = {
           ) / 100;
         },
 
+        toggleMovCategoryFilter(catId) {
+          const idNum = parseInt(catId);
+          const idx = (this.movSelectedCategoryIds || []).indexOf(idNum);
+          if (idx >= 0) {
+            this.movSelectedCategoryIds.splice(idx, 1);
+          } else {
+            this.movSelectedCategoryIds.push(idNum);
+          }
+          this.loadTransactions();
+        },
+
+        toggleMovSupplierFilter(name) {
+          const clean = (name || '').trim();
+          if (!clean) return;
+          const idx = (this.movSelectedSuppliers || []).indexOf(clean);
+          if (idx >= 0) {
+            this.movSelectedSuppliers.splice(idx, 1);
+          } else {
+            this.movSelectedSuppliers.push(clean);
+          }
+          this.loadTransactions();
+        },
+
+        clearMovAdvancedFilters() {
+          this.movSelectedCategoryIds = [];
+          this.movSelectedSuppliers = [];
+          this.movFilterSubtype = '';
+          this.movShowCatDropdown = false;
+          this.movShowSupDropdown = false;
+          this.loadTransactions();
+        },
+
+        getAvailableSupplierFilterOptions() {
+          const set = new Set();
+          (this.suppliers || []).forEach(s => { if (s && s.name) set.add(s.name.trim()); });
+          (this.transactions || []).forEach(t => {
+            if (t && t.beneficiary && t.beneficiary.trim()) set.add(t.beneficiary.trim());
+          });
+          const q = (this.movSupplierFilterSearch || '').trim().toLowerCase();
+          return Array.from(set)
+            .sort((a, b) => a.localeCompare(b))
+            .filter(n => !q || n.toLowerCase().includes(q));
+        },
+
+        getCategoryNameById(catId) {
+          const c = (this.categories || []).find(x => x.id == catId);
+          return c ? `${c.code} - ${c.name}` : `Partida #${catId}`;
+        },
+
+        async openBudgetCategoryDetail(cat) {
+          this.budgetDetailCategory = cat;
+          this.budgetDetailItems = [];
+          this.isLoadingBudgetDetail = true;
+          try {
+            const token = this.getToken();
+            const m = this.filterMonth || new Date().toISOString().slice(0, 7);
+            const url = `/api/transactions?month=${encodeURIComponent(m)}&movement_type=EGRESO&subtype=GASTO_OPERATIVO&category_id=${cat.id}&limit=500`;
+            const res = await fetch(url, { headers: { 'Authorization': 'Bearer ' + token } });
+            if (res.ok) {
+              const data = await res.json();
+              this.budgetDetailItems = (data.items || []).filter(t => t.status !== 'ANULADO');
+            }
+          } catch (err) {
+            console.error('Error cargando detalle de partida:', err);
+          } finally {
+            this.isLoadingBudgetDetail = false;
+          }
+        },
+
+        printExpensesReport(customTitle = null, customItems = null, customSubtitle = null) {
+          const items = (customItems || this.transactions || []).filter(t => t.status !== 'ANULADO');
+          const totalUsd = items.reduce((s, t) => s + (parseFloat(t.amount_usd) || 0), 0);
+          const gastosUsd = items.filter(t => t.subtype === 'GASTO_OPERATIVO').reduce((s, t) => s + (parseFloat(t.amount_usd) || 0), 0);
+          const provUsd = items.filter(t => t.subtype === 'PAGO_PROVEEDOR').reduce((s, t) => s + (parseFloat(t.amount_usd) || 0), 0);
+          const title = customTitle || 'Reporte Detallado de Pagos, Gastos y Egresos';
+          const period = customSubtitle || this.outflowsSummary?.period_label || this.movFilterMonth || '';
+
+          const filtersDesc = [];
+          if (this.movFilterSubtype) filtersDesc.push('Tipo: ' + this.movFilterSubtype.replace(/_/g, ' '));
+          if (!customItems && this.movSelectedCategoryIds.length > 0) {
+            filtersDesc.push('Partidas: ' + this.movSelectedCategoryIds.map(id => this.getCategoryNameById(id)).join(', '));
+          }
+          if (!customItems && this.movSelectedSuppliers.length > 0) {
+            filtersDesc.push('Proveedores: ' + this.movSelectedSuppliers.join(', '));
+          }
+
+          const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const rowsHtml = items.map(t => `
+            <tr>
+              <td>${esc(this.formatDate(t.date))}</td>
+              <td>${esc((t.subtype || t.movement_type || '').replace(/_/g, ' '))}</td>
+              <td>${esc(t.category_name ? (t.category_code + ' - ' + t.category_name) : '-')}</td>
+              <td><strong>${esc(t.beneficiary || '-')}</strong></td>
+              <td>${esc(t.account_name || '-')}</td>
+              <td style="font-family:monospace">${esc(t.reference_number || t.doc_number || '-')}</td>
+              <td>${esc(t.description || '')}</td>
+              <td style="text-align:right;white-space:nowrap">${t.currency === 'USD' ? '$' : (t.currency === 'USDT' ? 'USDT ' : 'Bs. ')}${this.formatNumber(t.amount_original)}</td>
+              <td style="text-align:right;font-weight:bold;white-space:nowrap">$${this.formatNumber(t.amount_usd)}</td>
+            </tr>
+          `).join('');
+
+          const win = window.open('', '_blank', 'width=1100,height=750');
+          if (!win) {
+            this.showToast('warning', 'Ventana Bloqueada', 'Permita las ventanas emergentes en su navegador para imprimir.');
+            return;
+          }
+          win.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>${esc(title)}</title>
+            <style>
+              body { font-family: Arial, sans-serif; color: #111827; padding: 20px; font-size: 11px; }
+              .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #286a5f; padding-bottom: 10px; margin-bottom: 14px; }
+              .hdr h1 { margin: 0; font-size: 17px; color: #286a5f; }
+              .hdr p { margin: 2px 0; color: #4b5563; font-size: 11px; }
+              .kpis { display: flex; gap: 12px; margin-bottom: 14px; }
+              .kpi { flex: 1; border: 1px solid #d1d5db; border-radius: 8px; padding: 8px 12px; background: #f9fafb; }
+              .kpi .lbl { font-size: 10px; text-transform: uppercase; color: #6b7280; font-weight: bold; }
+              .kpi .val { font-size: 16px; font-weight: 900; margin-top: 2px; }
+              .filters { background: #eff6ff; border: 1px solid #bfdbfe; padding: 6px 10px; border-radius: 6px; margin-bottom: 12px; font-size: 11px; }
+              table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+              th, td { border: 1px solid #e5e7eb; padding: 6px 7px; text-align: left; vertical-align: top; }
+              th { background: #f3f4f6; font-weight: bold; font-size: 10px; text-transform: uppercase; }
+              tfoot td { background: #111827; color: #fff; font-weight: bold; font-size: 12px; }
+              @media print { .no-print { display: none; } body { padding: 0; } }
+            </style></head><body>
+            <div class="hdr">
+              <div>
+                <h1>TODO ELÉCTRICO VALENCIA, C.A.</h1>
+                <p>RIF: ${esc(this.companyRif || 'J-50248654-2')} | ${esc(title)}</p>
+                <p><strong>Período:</strong> ${esc(period)}</p>
+              </div>
+              <div style="text-align:right">
+                <p><strong>Emitido:</strong> ${new Date().toLocaleString('es-VE')}</p>
+                <p><strong>Usuario:</strong> ${esc(this.currentUser?.full_name || '')}</p>
+                <button class="no-print" onclick="window.print()" style="margin-top:6px;padding:6px 12px;background:#286a5f;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:bold;">🖨️ Imprimir / Guardar PDF</button>
+              </div>
+            </div>
+            ${filtersDesc.length > 0 ? `<div class="filters"><strong>Filtros aplicados:</strong> ${esc(filtersDesc.join('  |  '))}</div>` : ''}
+            <div class="kpis">
+              <div class="kpi"><div class="lbl">Gastos Operativos</div><div class="val" style="color:#be123c">$${this.formatNumber(gastosUsd)}</div></div>
+              <div class="kpi"><div class="lbl">Pagos a Proveedores</div><div class="val" style="color:#c2410c">$${this.formatNumber(provUsd)}</div></div>
+              <div class="kpi"><div class="lbl">Total en Reporte (${items.length} mov.)</div><div class="val" style="color:#065f46">$${this.formatNumber(totalUsd)}</div></div>
+            </div>
+            <table>
+              <thead><tr><th>Fecha</th><th>Tipo</th><th>Partida</th><th>Beneficiario / Proveedor</th><th>Cuenta</th><th>Ref.</th><th>Descripción</th><th style="text-align:right">Original</th><th style="text-align:right">USD</th></tr></thead>
+              <tbody>${rowsHtml || '<tr><td colspan="9" style="text-align:center;color:#6b7280">Sin movimientos</td></tr>'}</tbody>
+              <tfoot><tr><td colspan="8" style="text-align:right">TOTAL GENERAL ($ USD):</td><td style="text-align:right">$${this.formatNumber(totalUsd)}</td></tr></tfoot>
+            </table>
+            <script>setTimeout(() => window.print(), 300);<\/script>
+          </body></html>`);
+          win.document.close();
+        },
+
+        printBudgetReport() {
+          const cats = this.categories || [];
+          const m = this.filterMonth || new Date().toISOString().slice(0, 7);
+          const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const rowsHtml = cats.map(c => `
+            <tr>
+              <td>${c.code}</td>
+              <td><strong>${esc(c.name)}</strong></td>
+              <td style="text-align:right">$${this.formatNumber(c.monthly_budget_usd)}</td>
+              <td style="text-align:right;font-weight:bold;color:${c.status === 'ALERTA' ? '#be123c' : '#111827'}">$${this.formatNumber(c.spent_usd)}</td>
+              <td style="text-align:right;color:${c.remaining_usd < 0 ? '#be123c' : '#047857'}">$${this.formatNumber(c.remaining_usd)}</td>
+              <td style="text-align:center">${c.percentage_spent}%</td>
+              <td style="text-align:center"><strong>${esc(c.status)}</strong></td>
+            </tr>
+          `).join('');
+          const win = window.open('', '_blank', 'width=980,height=700');
+          if (!win) return;
+          win.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Control Presupuestario ${esc(m)}</title>
+            <style>
+              body { font-family: Arial, sans-serif; color: #111827; padding: 20px; font-size: 12px; }
+              .hdr { display: flex; justify-content: space-between; border-bottom: 2px solid #286a5f; padding-bottom: 10px; margin-bottom: 14px; }
+              .hdr h1 { margin: 0; font-size: 17px; color: #286a5f; }
+              table { width: 100%; border-collapse: collapse; }
+              th, td { border: 1px solid #e5e7eb; padding: 7px; }
+              th { background: #f3f4f6; font-size: 11px; text-transform: uppercase; }
+              tfoot td { background: #111827; color: #fff; font-weight: bold; }
+              @media print { .no-print { display: none; } body { padding: 0; } }
+            </style></head><body>
+            <div class="hdr">
+              <div><h1>TODO ELÉCTRICO VALENCIA, C.A.</h1><div>Control Presupuestario Mensual por Partida — Mes: <strong>${esc(m)}</strong></div></div>
+              <div style="text-align:right"><div>Emitido: ${new Date().toLocaleString('es-VE')}</div><button class="no-print" onclick="window.print()" style="margin-top:6px;padding:6px 12px;background:#286a5f;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:bold;">🖨️ Imprimir / PDF</button></div>
+            </div>
+            <table>
+              <thead><tr><th>ID</th><th>Partida Presupuestaria</th><th style="text-align:right">Presupuesto ($)</th><th style="text-align:right">Gastado ($)</th><th style="text-align:right">Restante ($)</th><th style="text-align:center">%</th><th style="text-align:center">Estatus</th></tr></thead>
+              <tbody>${rowsHtml}</tbody>
+              <tfoot><tr><td colspan="2">TOTAL GENERAL</td><td style="text-align:right">$${this.formatNumber(this.calculateTotalBudget())}</td><td style="text-align:right">$${this.formatNumber(this.calculateTotalSpent())}</td><td style="text-align:right">$${this.formatNumber(this.calculateTotalRemaining())}</td><td style="text-align:center">${this.calculateTotalPercentage()}%</td><td></td></tr></tfoot>
+            </table>
+            <script>setTimeout(() => window.print(), 300);<\/script>
+          </body></html>`);
+          win.document.close();
+        },
+
         async loadTransactions() {
           const token = this.getToken();
           if (!token) return;
@@ -187,6 +380,12 @@ window.TEVAuthCore = {
             url += '&movement_type=EGRESO&subtype=' + encodeURIComponent(this.movFilterSubtype);
           } else if (this.filterType) {
             url += '&movement_type=' + encodeURIComponent(this.filterType);
+          }
+          if (this.movSelectedCategoryIds && this.movSelectedCategoryIds.length > 0) {
+            url += '&category_ids=' + encodeURIComponent(this.movSelectedCategoryIds.join(','));
+          }
+          if (this.movSelectedSuppliers && this.movSelectedSuppliers.length > 0) {
+            url += '&beneficiaries=' + encodeURIComponent(this.movSelectedSuppliers.join('||'));
           }
 
           const [txRes] = await Promise.all([

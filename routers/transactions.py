@@ -2,7 +2,7 @@ import datetime
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
-from sqlalchemy import text, func
+from sqlalchemy import text, func, or_
 from database import get_db
 from models import Transaction, TreasuryAccount, SystemSetting, User
 from core.security import get_current_user, require_roles
@@ -42,6 +42,8 @@ def list_transactions(
     subtype: Optional[str] = None,
     account_id: Optional[int] = None,
     category_id: Optional[int] = None,
+    category_ids: Optional[str] = None,
+    beneficiaries: Optional[str] = None,
     status_filter: Optional[str] = None,
     limit: int = 200,
     offset: int = 0,
@@ -62,6 +64,14 @@ def list_transactions(
         q = q.filter(Transaction.account_id == account_id)
     if category_id:
         q = q.filter(Transaction.category_id == category_id)
+    if category_ids:
+        cat_id_list = [int(x.strip()) for x in category_ids.split(",") if x.strip().isdigit()]
+        if cat_id_list:
+            q = q.filter(Transaction.category_id.in_(cat_id_list), Transaction.subtype == "GASTO_OPERATIVO")
+    if beneficiaries:
+        ben_list = [b.strip() for b in beneficiaries.split("||") if b.strip()]
+        if ben_list:
+            q = q.filter(or_(*[Transaction.beneficiary.ilike(f"%{b}%") for b in ben_list]))
     if status_filter:
         q = q.filter(Transaction.status == status_filter)
 
@@ -276,7 +286,7 @@ def create_transaction(
         subtype=tx_in.subtype,
         account_id=account.id,
         destination_account_id=tx_in.destination_account_id,
-        category_id=tx_in.category_id,
+        category_id=tx_in.category_id if tx_in.subtype == "GASTO_OPERATIVO" else None,
         amount_original=tx_in.amount_original,
         currency=tx_in.currency,
         exchange_rate=rate,
@@ -372,7 +382,7 @@ def create_batch_expense(
             movement_type="EGRESO",
             subtype=batch_in.subtype,
             account_id=account.id,
-            category_id=batch_in.category_id,
+            category_id=batch_in.category_id if batch_in.subtype == "GASTO_OPERATIVO" else None,
             amount_original=leg.amount_original,
             currency=account.currency,
             exchange_rate=rate,

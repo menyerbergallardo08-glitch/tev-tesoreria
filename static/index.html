@@ -33,14 +33,14 @@
   <link rel="stylesheet" href="/static/css/styles.css">
   <!-- Logica y Estado Reactivo Alpine.js Desacoplado -->
     <!-- Modulos de Arquitectura Desacoplada (<600 lineas cada uno) -->
-  <script src="/static/js/state.js?v=2.6.5"></script>
-  <script src="/static/js/controllers/auth_core.js?v=2.6.5"></script>
-  <script src="/static/js/controllers/pos_sales.js?v=2.6.5"></script>
-  <script src="/static/js/controllers/cxc_collections.js?v=2.6.5"></script>
-  <script src="/static/js/controllers/cash_close.js?v=2.6.5"></script>
-  <script src="/static/js/controllers/expenses.js?v=2.6.5"></script>
-  <script src="/static/js/controllers/reports.js?v=2.6.5"></script>
-  <script src="/static/js/app_orchestrator.js?v=2.6.5"></script>
+  <script src="/static/js/state.js?v=2.6.6"></script>
+  <script src="/static/js/controllers/auth_core.js?v=2.6.6"></script>
+  <script src="/static/js/controllers/pos_sales.js?v=2.6.6"></script>
+  <script src="/static/js/controllers/cxc_collections.js?v=2.6.6"></script>
+  <script src="/static/js/controllers/cash_close.js?v=2.6.6"></script>
+  <script src="/static/js/controllers/expenses.js?v=2.6.6"></script>
+  <script src="/static/js/controllers/reports.js?v=2.6.6"></script>
+  <script src="/static/js/app_orchestrator.js?v=2.6.6"></script>
   <style>[x-cloak] { display: none !important; }</style>
 </head>
 <body class="bg-slate-50 text-gray-800 min-h-screen" x-data="app()" x-init="initApp()">
@@ -1237,7 +1237,7 @@
               <div :class="currentUser?.role === 'cajera' ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-2 sm:grid-cols-4 gap-3'">
                 
                 <!-- Opción 1: Pago a Proveedor -->
-                <button type="button" @click="form.movement_type = 'EGRESO'; form.subtype = 'PAGO_PROVEEDOR'"
+                <button type="button" @click="form.movement_type = 'EGRESO'; form.subtype = 'PAGO_PROVEEDOR'; form.category_id = ''"
                         :class="(form.movement_type === 'EGRESO' && form.subtype === 'PAGO_PROVEEDOR') ? 'bg-orange-600 text-white shadow-md ring-4 ring-orange-200' : 'bg-slate-50 text-gray-700 border border-gray-200 hover:bg-orange-50'"
                         class="p-3.5 rounded-2xl flex items-center gap-2.5 transition text-left cursor-pointer">
                   <span class="text-2xl">📦</span>
@@ -1951,21 +1951,112 @@
             </div>
           </div>
 
-          <!-- Filtro rápido por tipo -->
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span class="text-xs font-bold text-gray-500">Mostrar en tabla:</span>
-              <button type="button" @click="movFilterSubtype = ''; loadTransactions()"
-                      :class="movFilterSubtype === '' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-gray-700 hover:bg-slate-200'"
-                      class="px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer">Todos</button>
-              <button type="button" @click="movFilterSubtype = 'PAGO_PROVEEDOR'; loadTransactions()"
-                      :class="movFilterSubtype === 'PAGO_PROVEEDOR' ? 'bg-orange-600 text-white' : 'bg-orange-50 text-orange-800 hover:bg-orange-100'"
-                      class="px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer">📦 Pagos a Proveedores</button>
-              <button type="button" @click="movFilterSubtype = 'GASTO_OPERATIVO'; loadTransactions()"
-                      :class="movFilterSubtype === 'GASTO_OPERATIVO' ? 'bg-rose-700 text-white' : 'bg-rose-50 text-rose-800 hover:bg-rose-100'"
-                      class="px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer">🏢 Gastos Operativos</button>
+          <!-- Filtro rápido por tipo + SELECTORES MÚLTIPLES (Partidas y Proveedores) + Imprimir / PDF -->
+          <div class="space-y-3 bg-slate-50/80 p-3.5 rounded-2xl border border-slate-200">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-xs font-bold text-gray-500">Tipo:</span>
+                <button type="button" @click="movFilterSubtype = ''; loadTransactions()"
+                        :class="movFilterSubtype === '' ? 'bg-slate-800 text-white' : 'bg-white text-gray-700 border border-gray-200 hover:bg-slate-100'"
+                        class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer">Todos</button>
+                <button type="button" @click="movFilterSubtype = 'PAGO_PROVEEDOR'; movSelectedCategoryIds = []; loadTransactions()"
+                        :class="movFilterSubtype === 'PAGO_PROVEEDOR' ? 'bg-orange-600 text-white' : 'bg-orange-50 text-orange-800 border border-orange-200 hover:bg-orange-100'"
+                        class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer">📦 Pagos a Proveedores</button>
+                <button type="button" @click="movFilterSubtype = 'GASTO_OPERATIVO'; loadTransactions()"
+                        :class="movFilterSubtype === 'GASTO_OPERATIVO' ? 'bg-rose-700 text-white' : 'bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100'"
+                        class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer">🏢 Gastos Operativos</button>
+
+                <!-- Multi-selector de Partidas Presupuestarias -->
+                <div class="relative" @click.away="movShowCatDropdown = false">
+                  <button type="button" @click="movShowCatDropdown = !movShowCatDropdown; movShowSupDropdown = false"
+                          :class="movSelectedCategoryIds.length > 0 ? 'bg-rose-700 text-white border-rose-700' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'"
+                          class="px-3 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer">
+                    <span>🏷️</span>
+                    <span x-text="movSelectedCategoryIds.length > 0 ? ('Partidas (' + movSelectedCategoryIds.length + ')') : 'Filtrar Partidas (Múltiple)'"></span>
+                    <span>▾</span>
+                  </button>
+                  <div x-show="movShowCatDropdown" x-cloak
+                       class="absolute left-0 mt-1.5 w-72 bg-white rounded-2xl shadow-xl border border-gray-200 z-40 p-3 space-y-2">
+                    <div class="flex items-center justify-between border-b pb-1.5">
+                      <span class="text-[11px] font-black text-gray-800 uppercase">Seleccione Partidas de Gasto</span>
+                      <button type="button" @click="movSelectedCategoryIds = []; loadTransactions()"
+                              class="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer">Limpiar</button>
+                    </div>
+                    <div class="max-h-56 overflow-y-auto space-y-1 pr-1">
+                      <template x-for="cat in (categories || [])" :key="cat.id">
+                        <label class="flex items-center gap-2 p-1.5 rounded-lg hover:bg-rose-50 cursor-pointer text-xs">
+                          <input type="checkbox" :checked="movSelectedCategoryIds.includes(cat.id)" @change="toggleMovCategoryFilter(cat.id)"
+                                 class="w-3.5 h-3.5 text-rose-600 rounded">
+                          <span class="font-bold text-gray-800" x-text="cat.code + ' - ' + cat.name"></span>
+                        </label>
+                      </template>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Multi-selector de Proveedores / Beneficiarios -->
+                <div class="relative" @click.away="movShowSupDropdown = false">
+                  <button type="button" @click="movShowSupDropdown = !movShowSupDropdown; movShowCatDropdown = false"
+                          :class="movSelectedSuppliers.length > 0 ? 'bg-orange-600 text-white border-orange-600' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'"
+                          class="px-3 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer">
+                    <span>🏭</span>
+                    <span x-text="movSelectedSuppliers.length > 0 ? ('Proveedores (' + movSelectedSuppliers.length + ')') : 'Filtrar Proveedores (Múltiple)'"></span>
+                    <span>▾</span>
+                  </button>
+                  <div x-show="movShowSupDropdown" x-cloak
+                       class="absolute left-0 mt-1.5 w-80 bg-white rounded-2xl shadow-xl border border-gray-200 z-40 p-3 space-y-2">
+                    <div class="flex items-center justify-between border-b pb-1.5">
+                      <span class="text-[11px] font-black text-gray-800 uppercase">Seleccione Proveedores / Beneficiarios</span>
+                      <button type="button" @click="movSelectedSuppliers = []; loadTransactions()"
+                              class="text-[10px] font-bold text-orange-600 hover:underline cursor-pointer">Limpiar</button>
+                    </div>
+                    <input type="text" x-model="movSupplierFilterSearch" placeholder="🔍 Buscar proveedor (ej: Alcave, Cablesca)..."
+                           class="w-full p-2 border border-gray-300 rounded-xl text-xs bg-slate-50 focus:bg-white">
+                    <div class="max-h-56 overflow-y-auto space-y-1 pr-1">
+                      <template x-for="supName in getAvailableSupplierFilterOptions()" :key="supName">
+                        <label class="flex items-center gap-2 p-1.5 rounded-lg hover:bg-orange-50 cursor-pointer text-xs">
+                          <input type="checkbox" :checked="movSelectedSuppliers.includes(supName)" @change="toggleMovSupplierFilter(supName)"
+                                 class="w-3.5 h-3.5 text-orange-600 rounded">
+                          <span class="font-bold text-gray-800 truncate" :title="supName" x-text="supName"></span>
+                        </label>
+                      </template>
+                    </div>
+                  </div>
+                </div>
+
+                <button type="button" x-show="movSelectedCategoryIds.length > 0 || movSelectedSuppliers.length > 0 || movFilterSubtype !== ''"
+                        @click="clearMovAdvancedFilters()"
+                        class="px-2.5 py-1.5 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-lg text-xs font-bold transition cursor-pointer">
+                  🧹 Limpiar
+                </button>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-bold text-gray-500" x-text="(transactions ? transactions.length : 0) + ' registros'"></span>
+                <button type="button" @click="printExpensesReport()"
+                        class="px-3.5 py-1.5 bg-tev-green hover:bg-tev-darkgreen text-white rounded-xl text-xs font-black shadow-sm flex items-center gap-1.5 transition cursor-pointer">
+                  <span>🖨️</span>
+                  <span>Imprimir / PDF</span>
+                </button>
+              </div>
             </div>
-            <span class="text-xs font-bold text-gray-500" x-text="(transactions ? transactions.length : 0) + ' registros listados'"></span>
+
+            <!-- Chips de filtros activos -->
+            <div x-show="movSelectedCategoryIds.length > 0 || movSelectedSuppliers.length > 0" class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200">
+              <span class="text-[11px] font-bold text-gray-500">Activos:</span>
+              <template x-for="cid in movSelectedCategoryIds" :key="'cat-' + cid">
+                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-900 text-[11px] font-bold">
+                  <span x-text="'🏷️ ' + getCategoryNameById(cid)"></span>
+                  <button type="button" @click="toggleMovCategoryFilter(cid)" class="hover:text-rose-700 font-black cursor-pointer">✕</button>
+                </span>
+              </template>
+              <template x-for="sname in movSelectedSuppliers" :key="'sup-' + sname">
+                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-900 text-[11px] font-bold">
+                  <span x-text="'🏭 ' + sname"></span>
+                  <button type="button" @click="toggleMovSupplierFilter(sname)" class="hover:text-orange-700 font-black cursor-pointer">✕</button>
+                </span>
+              </template>
+            </div>
           </div>
 
           <div class="overflow-x-auto">
@@ -3965,9 +4056,9 @@
             <p class="text-sm text-gray-500">Semáforo de presupuesto asignado vs gasto ejecutado (Idéntico a su Excel)</p>
           </div>
 
-          <div class="flex items-center gap-3">
+          <div class="flex flex-wrap items-center gap-3">
             <template x-if="currentUser?.role === 'directivo' || currentUser?.role === 'administradora'">
-              <button @click="openNewCategoryModal()" class="px-4 py-2.5 bg-tev-green hover:bg-tev-darkgreen text-white rounded-xl text-sm font-bold shadow-sm flex items-center gap-2 transition">
+              <button @click="openNewCategoryModal()" class="px-4 py-2.5 bg-tev-green hover:bg-tev-darkgreen text-white rounded-xl text-sm font-bold shadow-sm flex items-center gap-2 transition cursor-pointer">
                 <span class="text-base">➕</span> Nueva Partida Presupuestaria
               </button>
             </template>
@@ -3976,20 +4067,12 @@
               <option value="active">Solo Activas</option>
               <option value="inactive">Solo Inactivas</option>
             </select>
-            <select x-model="filterMonth" @change="loadCategories()" class="p-2 border border-gray-300 rounded-xl text-sm font-semibold bg-white cursor-pointer shadow-sm">
-              <option value="2026-01">Enero 2026</option>
-              <option value="2026-02">Febrero 2026</option>
-              <option value="2026-03">Marzo 2026</option>
-              <option value="2026-04">Abril 2026</option>
-              <option value="2026-05">Mayo 2026</option>
-              <option value="2026-06">Junio 2026</option>
-              <option value="2026-07">Julio 2026</option>
-              <option value="2026-08">Agosto 2026</option>
-              <option value="2026-09">Septiembre 2026</option>
-              <option value="2026-10">Octubre 2026 (Mes Actual)</option>
-              <option value="2026-11">Noviembre 2026</option>
-              <option value="2026-12">Diciembre 2026</option>
-            </select>
+            <input type="month" x-model="filterMonth" @change="loadCategories(); budgetDetailCategory = null"
+                   class="p-2 border border-teal-300 rounded-xl text-sm font-bold bg-teal-50/40 text-teal-950">
+            <button type="button" @click="printBudgetReport()"
+                    class="px-3.5 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-black shadow-sm flex items-center gap-1.5 transition cursor-pointer">
+              <span>🖨️</span> Imprimir / PDF
+            </button>
           </div>
         </div>
 
@@ -4052,13 +4135,18 @@
                     </td>
                     <template x-if="currentUser?.role === 'directivo' || currentUser?.role === 'administradora'">
                       <td class="p-4 text-center">
-                        <div class="flex items-center justify-center gap-2">
-                          <button @click="openEditCategory(cat)" class="p-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-xs font-semibold" title="Ajustar Presupuesto o Estado">
+                        <div class="flex items-center justify-center gap-1.5">
+                          <button type="button" @click="openBudgetCategoryDetail(cat)"
+                                  class="p-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-bold cursor-pointer"
+                                  title="Ver el detalle de todos los gastos de esta partida en el mes">
+                            🔍 Detalle
+                          </button>
+                          <button @click="openEditCategory(cat)" class="p-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-xs font-semibold cursor-pointer" title="Ajustar Presupuesto o Estado">
                             ⚙️ Ajustar
                           </button>
                           <button @click="toggleCategoryActive(cat)"
                                   :class="cat.is_active ? 'bg-rose-50 text-rose-700 hover:bg-rose-100 border-rose-200' : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border-emerald-200'"
-                                  class="p-1.5 border rounded-lg text-xs font-bold transition">
+                                  class="p-1.5 border rounded-lg text-xs font-bold transition cursor-pointer">
                             <span x-text="cat.is_active ? '🚫 Inactivar' : '✅ Reactivar'"></span>
                           </button>
                         </div>
@@ -4069,7 +4157,7 @@
               </tbody>
               <tfoot>
                 <tr class="bg-gray-50 font-black border-t-2 border-gray-300 text-gray-900">
-                  <td class="p-4" colspan="2">TOTAL GENERAL</td>
+                  <td class="p-4" colspan="3">TOTAL GENERAL</td>
                   <td class="p-4 text-right">$<span x-text="formatNumber(calculateTotalBudget())"></span></td>
                   <td class="p-4 text-right text-rose-600">$<span x-text="formatNumber(calculateTotalSpent())"></span></td>
                   <td class="p-4 text-right" :class="calculateTotalRemaining() < 0 ? 'text-rose-600' : 'text-emerald-700'">
@@ -4085,6 +4173,59 @@
                   <td class="p-4"></td>
                 </tr>
               </tfoot>
+            </table>
+          </div>
+        </div>
+
+        <!-- PANEL DE DETALLE POR PARTIDA PRESUPUESTARIA -->
+        <div x-show="budgetDetailCategory" x-cloak class="bg-white rounded-3xl shadow-md border-2 border-indigo-200 overflow-hidden">
+          <div class="p-5 bg-indigo-50/70 border-b border-indigo-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-base font-black text-indigo-950"
+                  x-text="'🔍 Detalle de Gastos — Partida ' + (budgetDetailCategory?.code || '') + ': ' + (budgetDetailCategory?.name || '')"></h3>
+              <p class="text-xs text-indigo-700" x-text="'Mes: ' + filterMonth + ' | ' + (budgetDetailItems?.length || 0) + ' gastos registrados'"></p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button"
+                      @click="printExpensesReport('Detalle de Gastos — Partida ' + budgetDetailCategory.code + ': ' + budgetDetailCategory.name, budgetDetailItems, 'Mes ' + filterMonth)"
+                      class="px-3.5 py-2 bg-tev-green hover:bg-tev-darkgreen text-white rounded-xl text-xs font-black shadow-sm flex items-center gap-1.5 cursor-pointer">
+                <span>🖨️</span> Imprimir Detalle
+              </button>
+              <button type="button" @click="budgetDetailCategory = null"
+                      class="px-3 py-2 bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 rounded-xl text-xs font-bold cursor-pointer">
+                ✕ Cerrar
+              </button>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr class="bg-gray-100 text-gray-700 font-bold border-b">
+                  <th class="p-3">Fecha</th>
+                  <th class="p-3">Beneficiario / Proveedor</th>
+                  <th class="p-3">Cuenta</th>
+                  <th class="p-3">Referencia</th>
+                  <th class="p-3">Descripción</th>
+                  <th class="p-3 text-right">Monto Original</th>
+                  <th class="p-3 text-right">Monto ($ USD)</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-100">
+                <template x-for="d in budgetDetailItems" :key="d.id">
+                  <tr class="hover:bg-slate-50">
+                    <td class="p-3 font-bold text-gray-600 whitespace-nowrap" x-text="formatDate(d.date)"></td>
+                    <td class="p-3 font-bold text-gray-900" x-text="d.beneficiary || '-'"></td>
+                    <td class="p-3 text-gray-700" x-text="d.account_name || '-'"></td>
+                    <td class="p-3 font-mono text-gray-500" x-text="d.reference_number || '-'"></td>
+                    <td class="p-3 text-gray-600" x-text="d.description || '-'"></td>
+                    <td class="p-3 text-right font-bold whitespace-nowrap" x-text="(d.currency === 'USD' ? '$' : (d.currency === 'USDT' ? 'USDT ' : 'Bs. ')) + formatNumber(d.amount_original)"></td>
+                    <td class="p-3 text-right font-black text-rose-800 whitespace-nowrap" x-text="'$' + formatNumber(d.amount_usd)"></td>
+                  </tr>
+                </template>
+                <tr x-show="!isLoadingBudgetDetail && (!budgetDetailItems || budgetDetailItems.length === 0)">
+                  <td colspan="7" class="p-6 text-center text-gray-400">No hay gastos operativos registrados en esta partida para el mes seleccionado.</td>
+                </tr>
+              </tbody>
             </table>
           </div>
         </div>
