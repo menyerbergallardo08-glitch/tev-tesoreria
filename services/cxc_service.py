@@ -16,8 +16,11 @@ def create_historical_debt(db: Session, user: User, data, ip_address: str = "") 
     if existing:
         raise HTTPException(status_code=409, detail=f"Ya existe un registro con {data.doc_type} #{data.doc_number}.")
 
-    # Cuenta por defecto para registrar la cuenta de orden histórica (no altera balance de caja)
-    default_acc = db.query(TreasuryAccount).filter(TreasuryAccount.is_active == True).first()
+    # Cuenta Cartera CxC (o cuenta activa por defecto) para no alterar el balance de caja ni las ventas de hoy
+    default_acc = db.query(TreasuryAccount).filter(
+        TreasuryAccount.is_active == True,
+        TreasuryAccount.account_type == 'CXC'
+    ).first() or db.query(TreasuryAccount).filter(TreasuryAccount.is_active == True).first()
     if not default_acc:
         raise HTTPException(status_code=400, detail="No hay cuentas de tesorería activas.")
 

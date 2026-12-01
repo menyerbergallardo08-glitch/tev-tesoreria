@@ -357,6 +357,17 @@ window.TEVState = {
         dailyOnePageData: null,
 
         showConfirmModal: false,
+        showHistoricalDebtModal: false,
+        historicalDebtForm: {
+          client_name: '',
+          client_rif: '',
+          doc_type: 'FACTURA_FISCAL',
+          doc_number: '',
+          emission_date: '',
+          amount_usd: '',
+          seller_code: '',
+          notes: ''
+        },
         showTransferModal: false,
         showEditCatModal: false,
         showNewCatModal: false,

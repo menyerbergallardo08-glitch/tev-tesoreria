@@ -20,6 +20,12 @@
               <option value="TODOS">Todos los Estados</option>
               <option value="PAGADO">Totalmente Cobrados</option>
             </select>
+
+            <button type="button" @click="openHistoricalDebtModal()"
+                    class="px-3.5 py-2 bg-purple-700 hover:bg-purple-800 text-white rounded-xl text-xs font-black shadow-xs transition cursor-pointer flex items-center gap-1.5"
+                    title="Registrar factura o nota pendiente emitida antes de iniciar el sistema (no altera ventas ni caja de hoy)">
+              <span>➕</span> Cargar Saldo Anterior CxC
+            </button>
           </div>
         </div>
 

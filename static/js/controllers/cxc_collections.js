@@ -155,4 +155,69 @@ window.TEVCxcCollections = {
           }
         },
 
+        openHistoricalDebtModal() {
+          this.historicalDebtForm = {
+            client_name: '',
+            client_rif: '',
+            doc_type: 'FACTURA_FISCAL',
+            doc_number: '',
+            emission_date: '',
+            amount_usd: '',
+            seller_code: '',
+            notes: ''
+          };
+          this.showHistoricalDebtModal = true;
+        },
+
+        async submitHistoricalDebt() {
+          const f = this.historicalDebtForm || {};
+          const amt = parseFloat(String(f.amount_usd || '').replace(',', '.'));
+          if (!f.client_name || !f.client_name.trim()) {
+            this.showToast('error', 'Cliente Requerido', 'Ingrese el nombre o razón social del cliente.');
+            return;
+          }
+          if (!f.doc_number || !f.doc_number.trim()) {
+            this.showToast('error', 'Documento Requerido', 'Ingrese el número de factura o nota de entrega.');
+            return;
+          }
+          if (!f.emission_date) {
+            this.showToast('error', 'Fecha Requerida', 'Seleccione la fecha original de emisión del documento.');
+            return;
+          }
+          if (isNaN(amt) || amt <= 0) {
+            this.showToast('error', 'Monto Inválido', 'Ingrese un saldo pendiente en USD mayor a cero.');
+            return;
+          }
+          try {
+            const token = this.getToken();
+            const res = await fetch('/api/cxc/historical-debt', {
+              method: 'POST',
+              headers: {
+                'Authorization': 'Bearer ' + token,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({
+                client_name: f.client_name.trim(),
+                client_rif: (f.client_rif || '').trim(),
+                doc_type: f.doc_type || 'FACTURA_FISCAL',
+                doc_number: f.doc_number.trim(),
+                emission_date: f.emission_date,
+                amount_usd: amt,
+                seller_code: f.seller_code || null,
+                notes: (f.notes || '').trim()
+              })
+            });
+            const data = await res.json();
+            if (res.ok) {
+              this.showToast('success', 'CxC Anterior Registrada', `${data.doc_type} #${data.doc_number} por $${amt.toFixed(2)} agregada a Cuentas x Cobrar sin alterar ventas ni caja de hoy.`);
+              this.showHistoricalDebtModal = false;
+              await this.loadReceivables();
+            } else {
+              this.showToast('error', 'Error al Registrar', data.detail || 'No se pudo registrar el saldo anterior.');
+            }
+          } catch (e) {
+            this.showToast('error', 'Error', 'Error de conexión al registrar CxC anterior.');
+          }
+        },
+
 };

@@ -49,7 +49,7 @@ def list_pending_debts(
 def register_historical_debt(
     data: HistoricalDebtCreate,
     request: Request,
-    current_user: User = Depends(require_roles(["administradora", "directivo"])),
+    current_user: User = Depends(require_roles(["administradora", "directivo", "cajera"])),
     db: Session = Depends(get_db)
 ):
     ip = request.client.host if request.client else ""
