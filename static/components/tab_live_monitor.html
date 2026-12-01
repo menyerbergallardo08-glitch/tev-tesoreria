@@ -130,6 +130,7 @@
                   <th class="p-2.5">Tipo Cobro</th>
                   <th class="p-2.5">Cuenta / Punto</th>
                   <th class="p-2.5 text-right">Monto ($)</th>
+                  <th class="p-2.5 text-center">Acción</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-gray-100">
@@ -149,6 +150,11 @@
                     </td>
                     <td class="p-2.5 text-gray-600" x-text="item.account_name"></td>
                     <td class="p-2.5 text-right font-black text-gray-900" x-text="'$' + formatNumber(item.amount_usd)"></td>
+                    <td class="p-2.5 text-center">
+                      <button type="button" @click="openEditTransactionModal(item)" class="px-2 py-0.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-[11px] rounded-lg transition flex items-center gap-1 mx-auto cursor-pointer" title="Editar datos descriptivos de la venta">
+                        <span>✏️</span> Editar
+                      </button>
+                    </td>
                   </tr>
                 </template>
               </tbody>
@@ -157,7 +163,3 @@
         </div>
 
       </div>
-
-            <!-- ======================================================== -->
-      <!-- TAB: CUENTAS POR COBRAR (CxC CLIENTES & CxC CASHEA) -->
-      <!-- ======================================================== -->

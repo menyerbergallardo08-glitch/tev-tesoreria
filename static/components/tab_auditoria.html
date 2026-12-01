@@ -1,4 +1,236 @@
       <div x-show="activeTab === 'auditoria' && (currentUser?.role === 'directivo' || currentUser?.role === 'administradora')" class="space-y-6">
+        
+        <!-- SECCIÓN EXCLUSIVA DE DIRECCIÓN: KPIS Y CONTROL INTERNO -->
+        <template x-if="currentUser?.role === 'directivo'">
+          <div class="bg-white p-6 rounded-3xl shadow-sm border border-purple-200 space-y-6">
+            <div class="flex flex-wrap items-center justify-between gap-4 border-b border-purple-100 pb-4">
+              <div>
+                <h3 class="text-xl font-black text-purple-950 flex items-center gap-2">
+                  <span>📊</span> Tablero de Control y KPIs de Dirección General
+                  <span class="text-xs bg-purple-100 text-purple-800 px-2.5 py-0.5 rounded-full font-bold">Exclusivo Director</span>
+                </h3>
+                <p class="text-xs text-purple-700 mt-0.5">Métricas de oportunidad en la carga, exactitud de cuadres de caja y diferencial cambiario</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span x-show="loadingDirectorKpis" class="text-xs text-purple-600 font-bold animate-pulse">Cargando métricas...</span>
+                <button type="button" @click="loadDirectorKpis()"
+                        class="px-3 py-1.5 bg-purple-700 hover:bg-purple-800 text-white rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer">
+                  <span>🔄</span> Actualizar KPIs
+                </button>
+              </div>
+            </div>
+
+            <!-- CARDS DE KPIS -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <!-- KPI 1: Lag Time / Oportunidad de Carga -->
+              <div class="bg-amber-50 p-5 rounded-2xl border border-amber-200 flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-amber-800 uppercase tracking-wider">⏱️ Oportunidad de Carga</span>
+                    <span class="text-xs font-bold px-2 py-0.5 rounded-full"
+                          :class="(directorKpis?.lag_kpi?.on_time_rate || 0) >= 80 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'">
+                      <span x-text="(directorKpis?.lag_kpi?.on_time_rate ?? 0)"></span>% al día
+                    </span>
+                  </div>
+                  <p class="text-2xl font-black text-amber-950 mt-2">
+                    <span x-text="directorKpis?.lag_kpi?.avg_lag_days ?? 0"></span> <span class="text-xs font-normal text-amber-800">días prom. retraso</span>
+                  </p>
+                </div>
+                <div class="text-[11px] text-amber-900 mt-2 pt-2 border-t border-amber-200">
+                  <span class="font-bold" x-text="directorKpis?.lag_kpi?.extemporaneous_count ?? 0"></span> fuera de tiempo 
+                  (<span class="text-rose-700 font-bold" x-text="directorKpis?.lag_kpi?.critical_lag_count ?? 0"></span> críticos >3d)
+                </div>
+              </div>
+
+              <!-- KPI 2: Exactitud de Cuadres de Caja -->
+              <div class="bg-emerald-50 p-5 rounded-2xl border border-emerald-200 flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-emerald-800 uppercase tracking-wider">🔒 Exactitud Cuadres</span>
+                    <span class="text-xs font-bold px-2 py-0.5 rounded-full"
+                          :class="(directorKpis?.cash_close_kpi?.accuracy_rate || 0) >= 90 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'">
+                      <span x-text="(directorKpis?.cash_close_kpi?.accuracy_rate ?? 0)"></span>% exactos
+                    </span>
+                  </div>
+                  <p class="text-2xl font-black text-emerald-950 mt-2">
+                    <span x-text="directorKpis?.cash_close_kpi?.balanced_count ?? 0"></span> / <span x-text="directorKpis?.cash_close_kpi?.total_closes ?? 0"></span>
+                    <span class="text-xs font-normal text-emerald-800">cierres sin error</span>
+                  </p>
+                </div>
+                <div class="text-[11px] text-emerald-900 mt-2 pt-2 border-t border-emerald-200 flex justify-between">
+                  <span>Faltantes: <strong class="text-rose-700">-$<span x-text="formatNumber(directorKpis?.cash_close_kpi?.total_shortage_usd || 0)"></span></strong></span>
+                  <span>Sobrantes: <strong class="text-blue-700">+$<span x-text="formatNumber(directorKpis?.cash_close_kpi?.total_surplus_usd || 0)"></span></strong></span>
+                </div>
+              </div>
+
+              <!-- KPI 3: Diferencial Cambiario -->
+              <div class="p-5 rounded-2xl border flex flex-col justify-between"
+                   :class="(directorKpis?.financial_kpi?.fx_differential_usd || 0) >= 0 ? 'bg-blue-50 border-blue-200' : 'bg-rose-50 border-rose-200'">
+                <div>
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold uppercase tracking-wider"
+                          :class="(directorKpis?.financial_kpi?.fx_differential_usd || 0) >= 0 ? 'text-blue-800' : 'text-rose-800'">
+                      ⚖️ Diferencial Cambiario
+                    </span>
+                  </div>
+                  <p class="text-2xl font-black mt-2"
+                     :class="(directorKpis?.financial_kpi?.fx_differential_usd || 0) >= 0 ? 'text-blue-950' : 'text-rose-950'">
+                    $<span x-text="formatNumber(directorKpis?.financial_kpi?.fx_differential_usd || 0)"></span>
+                  </p>
+                </div>
+                <p class="text-[11px] mt-2 pt-2 border-t opacity-80"
+                   :class="(directorKpis?.financial_kpi?.fx_differential_usd || 0) >= 0 ? 'border-blue-200 text-blue-900' : 'border-rose-200 text-rose-900'">
+                  Ganancia/pérdida cambiaria neta del mes
+                </p>
+              </div>
+
+              <!-- KPI 4: Retiros de Accionistas -->
+              <div class="bg-purple-50 p-5 rounded-2xl border border-purple-200 flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-purple-800 uppercase tracking-wider">👤 Retiros de Socios</span>
+                    <span class="text-xs font-bold bg-purple-100 text-purple-800 px-2 py-0.5 rounded-full">Financiamiento</span>
+                  </div>
+                  <p class="text-2xl font-black text-purple-950 mt-2">
+                    $<span x-text="formatNumber(directorKpis?.financial_kpi?.total_shareholder_withdrawals_usd || 0)"></span>
+                  </p>
+                </div>
+                <p class="text-[11px] text-purple-900 mt-2 pt-2 border-t border-purple-200">
+                  Disgregado de egresos operativos (EBITDA intacto)
+                </p>
+              </div>
+
+              <!-- KPI 5: Mix Cobranza & Cartera CxC -->
+              <div class="bg-teal-50 p-5 rounded-2xl border border-teal-200 flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-teal-800 uppercase tracking-wider">💵 Mix Cobranza & CxC</span>
+                    <span class="text-xs font-bold bg-teal-100 text-teal-800 px-2 py-0.5 rounded-full">
+                      <span x-text="directorKpis?.cxc_kpi?.currency_mix?.usd_pct ?? 0"></span>% $ | <span x-text="directorKpis?.cxc_kpi?.currency_mix?.ves_pct ?? 0"></span>% Bs
+                    </span>
+                  </div>
+                  <p class="text-2xl font-black text-teal-950 mt-2">
+                    $<span x-text="formatNumber(directorKpis?.cxc_kpi?.total_collected_usd || 0)"></span>
+                  </p>
+                </div>
+                <div class="text-[11px] text-teal-900 mt-2 pt-2 border-t border-teal-200 flex justify-between">
+                  <span>Cartera vieja: <strong>$<span x-text="formatNumber(directorKpis?.cxc_kpi?.prior_months_usd || 0)"></span></strong> (<span x-text="directorKpis?.cxc_kpi?.prior_months_pct ?? 0"></span>%)</span>
+                  <span>DSO: <strong x-text="directorKpis?.cxc_kpi?.avg_dso_days ?? 0"></strong> días</span>
+                </div>
+              </div>
+
+              <!-- KPI 6: Plazo Proveedores (DPO) -->
+              <div class="bg-orange-50 p-5 rounded-2xl border border-orange-200 flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-orange-800 uppercase tracking-wider">📦 Crédito Proveedores</span>
+                    <span class="text-xs font-bold bg-orange-100 text-orange-800 px-2 py-0.5 rounded-full">
+                      <span x-text="directorKpis?.supplier_dpo_kpi?.avg_dpo_days ?? 0"></span> días plazo
+                    </span>
+                  </div>
+                  <p class="text-2xl font-black text-orange-950 mt-2">
+                    $<span x-text="formatNumber(directorKpis?.supplier_dpo_kpi?.total_paid_usd || 0)"></span>
+                  </p>
+                </div>
+                <div class="text-[11px] text-orange-900 mt-2 pt-2 border-t border-orange-200 flex justify-between">
+                  <span><strong x-text="directorKpis?.supplier_dpo_kpi?.payments_count ?? 0"></strong> pagos</span>
+                  <span>Auditadas: <strong x-text="directorKpis?.supplier_dpo_kpi?.invoiced_count ?? 0"></strong></span>
+                </div>
+              </div>
+            </div>
+
+            <!-- TABLAS DE DETALLE: CUADRE POR CAJERA Y MUESTRA EXTEMPORÁNEA -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <!-- Desglose por Cajera -->
+              <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                <h4 class="text-xs font-black text-slate-800 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+                  <span>👩‍💼</span> Desempeño y Trazabilidad por Cajera
+                </h4>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left text-xs">
+                    <thead>
+                      <tr class="text-slate-500 uppercase border-b border-slate-200 pb-2">
+                        <th class="py-2">Cajera</th>
+                        <th class="py-2 text-center">Cierres</th>
+                        <th class="py-2 text-center">% Exactos</th>
+                        <th class="py-2 text-center">Faltantes</th>
+                        <th class="py-2 text-right">Neto ($)</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200">
+                      <template x-if="!directorKpis?.cash_close_kpi?.cashier_performance?.length">
+                        <tr>
+                          <td colspan="5" class="py-4 text-center text-slate-400">Sin datos de cierres en el mes</td>
+                        </tr>
+                      </template>
+                      <template x-for="c in (directorKpis?.cash_close_kpi?.cashier_performance || [])" :key="c.cashier_id">
+                        <tr class="hover:bg-white/60 transition">
+                          <td class="py-2 font-bold text-slate-800" x-text="c.cashier_name"></td>
+                          <td class="py-2 text-center" x-text="c.total_closes"></td>
+                          <td class="py-2 text-center">
+                            <span class="px-2 py-0.5 rounded-full font-bold"
+                                  :class="c.accuracy_rate >= 90 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'"
+                                  x-text="c.accuracy_rate + '%'">
+                            </span>
+                          </td>
+                          <td class="py-2 text-center font-bold text-rose-700" x-text="c.shortages"></td>
+                          <td class="py-2 text-right font-black"
+                              :class="c.net_discrepancy_usd < 0 ? 'text-rose-700' : (c.net_discrepancy_usd > 0 ? 'text-blue-700' : 'text-slate-700')">
+                            $<span x-text="formatNumber(c.net_discrepancy_usd)"></span>
+                          </td>
+                        </tr>
+                      </template>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- Muestra de Egresos Extemporáneos -->
+              <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                <h4 class="text-xs font-black text-slate-800 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+                  <span>⚠️</span> Top Egresos Cargados Fuera de Tiempo
+                </h4>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left text-xs">
+                    <thead>
+                      <tr class="text-slate-500 uppercase border-b border-slate-200 pb-2">
+                        <th class="py-2">Fecha Gasto</th>
+                        <th class="py-2">Fecha Carga</th>
+                        <th class="py-2 text-center">Retraso</th>
+                        <th class="py-2 text-right">Monto</th>
+                        <th class="py-2">Beneficiario</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200">
+                      <template x-if="!directorKpis?.lag_kpi?.extemporaneous_samples?.length">
+                        <tr>
+                          <td colspan="5" class="py-4 text-center text-slate-400">Todos los egresos se cargaron al día</td>
+                        </tr>
+                      </template>
+                      <template x-for="s in (directorKpis?.lag_kpi?.extemporaneous_samples || [])" :key="s.id">
+                        <tr class="hover:bg-white/60 transition">
+                          <td class="py-2 font-mono text-slate-700" x-text="s.date"></td>
+                          <td class="py-2 font-mono text-slate-500 text-[10px]" x-text="s.created_at"></td>
+                          <td class="py-2 text-center">
+                            <span class="px-2 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800"
+                                  :class="s.lag_days >= 3 ? 'bg-rose-100 text-rose-800 font-black' : ''"
+                                  x-text="'+' + s.lag_days + 'd'">
+                            </span>
+                          </td>
+                          <td class="py-2 text-right font-black text-slate-800">
+                            <span x-text="formatNumber(s.amount)"></span> <span class="text-[10px] text-slate-500" x-text="s.currency"></span>
+                          </td>
+                          <td class="py-2 text-slate-700 truncate max-w-[120px]" :title="s.beneficiary || s.description" x-text="s.beneficiary || s.description"></td>
+                        </tr>
+                      </template>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
+
         <div class="bg-white p-6 rounded-3xl shadow-sm border border-gray-200 flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 class="text-xl font-bold text-gray-800 flex items-center gap-2">
@@ -75,7 +307,3 @@
           </div>
         </div>
       </div>
-
-    </main>
-
-    <!-- ======================================================== -->

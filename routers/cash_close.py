@@ -143,7 +143,11 @@ def get_cash_close_summary(
             channel_type, channel_label, pos_bank_key = classify_inflow_channel(t)
             cash_in_usd, cash_in_orig = resolve_tx_inflow_amounts(t, active_bcv)
 
-            if t.subtype == "VENTA_DIARIA" or t.doc_type in ["FACTURA_FISCAL", "NOTA_ENTREGA", "FACTURA"]:
+            if t.subtype in ["COBRO_CXC", "ABONO_CXC"] and channel_type != "RETENCION_SENIAT":
+                cxc_recibidas_hoy_usd += cash_in_usd
+            elif t.subtype == "RETENCION_CLIENTE_CXC" or channel_type == "RETENCION_SENIAT":
+                pass
+            elif t.subtype == "VENTA_DIARIA" or t.doc_type in ["FACTURA_FISCAL", "NOTA_ENTREGA", "FACTURA"]:
                 if t.is_credit:
                     # Venta a crédito: valor total vendido
                     sale_val = t.credit_original_amount_usd if (t.credit_original_amount_usd and t.credit_original_amount_usd > 0) else (t.amount_usd + (t.credit_balance_pending_usd or 0.0))
@@ -155,8 +159,6 @@ def get_cash_close_summary(
                     # Venta de contado
                     ventas_contado_usd += t.amount_usd
                     ventas_cobradas_hoy_usd += cash_in_usd
-            elif t.subtype in ["COBRO_CXC", "ABONO_CXC"] and channel_type != "RETENCION_SENIAT":
-                cxc_recibidas_hoy_usd += cash_in_usd
 
             if channel_type == "RETENCION_SENIAT":
                 retentions_iva_usd += float(t.amount_usd or 0.0)

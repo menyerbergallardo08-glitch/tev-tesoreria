@@ -95,6 +95,11 @@ def calculate_commissions(db: Session, start_date: datetime.date, end_date: date
         parents = db.query(Transaction.id, Transaction.seller_code).filter(Transaction.id.in_(parent_ids)).all()
         parent_seller_map = {pid: (scode or "").strip() for pid, scode in parents if scode}
 
+    from core.bcv import resolve_effective_bcv_rate
+    from services.treasury_ledger_service import resolve_tx_inflow_amounts, is_bs_collection
+    bcv_dict = resolve_effective_bcv_rate(db)
+    active_bcv = float(bcv_dict.get("rate") or 881.0664)
+
     for t in txs:
         raw_code = (t.seller_code or "").strip()
         if not raw_code and t.parent_transaction_id:
@@ -102,26 +107,29 @@ def calculate_commissions(db: Session, start_date: datetime.date, end_date: date
         target = sellers_data.get(raw_code) if raw_code in sellers_data else unassigned
         target["transaction_count"] += 1
 
-        is_bs = (str(t.currency).upper() in ['VES', 'BS', 'BS.'])
+        is_bs = is_bs_collection(t)
         amt_orig = float(t.amount_original or 0.0)
         amt_usd = float(t.amount_usd or 0.0)
 
-        # 1. Ingresos y Cobranzas (Cash-Basis para Comisiones)
+        # 1. Ingresos y Cobranzas (Cash-Basis estricto: solo lo efectivamente cobrado comisiona, en la moneda real recibida)
         if t.movement_type == 'INGRESO':
+            cash_in_usd, cash_in_orig = resolve_tx_inflow_amounts(t, active_bcv)
             if t.subtype == 'VENTA_DIARIA':
-                if is_bs:
-                    target["ventas_contado_bs"] += amt_orig
-                else:
-                    target["ventas_contado_usd"] += (amt_orig if amt_orig > 0 else amt_usd)
+                if cash_in_usd > 0:
+                    if is_bs:
+                        target["ventas_contado_bs"] += cash_in_orig
+                    else:
+                        target["ventas_contado_usd"] += cash_in_usd
                 
-                # Desempeño Comercial: Venta Contado ($)
-                target["ventas_comerciales_contado_usd"] += amt_usd
+                # Desempeño Comercial: Venta Contado / Inicial ($)
+                target["ventas_comerciales_contado_usd"] += cash_in_usd
 
             elif t.subtype in ['ABONO_CXC', 'COBRO_CXC']:
-                if is_bs:
-                    target["cxc_cobradas_bs"] += amt_orig
-                else:
-                    target["cxc_cobradas_usd"] += (amt_orig if amt_orig > 0 else amt_usd)
+                if cash_in_usd > 0:
+                    if is_bs:
+                        target["cxc_cobradas_bs"] += cash_in_orig
+                    else:
+                        target["cxc_cobradas_usd"] += cash_in_usd
 
         # 2. Ventas a Crédito (Desempeño Comercial - Total de Ventas en $)
         if getattr(t, 'is_credit', False) and t.movement_type == 'INGRESO' and t.subtype == 'VENTA_DIARIA':

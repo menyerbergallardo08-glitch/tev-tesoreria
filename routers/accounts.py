@@ -60,21 +60,19 @@ def list_accounts(
     db: Session = Depends(get_db)
 ):
     from models import Transaction
-    from sqlalchemy import func
+    from core.bcv import resolve_effective_bcv_rate
+    from services.treasury_ledger_service import resolve_tx_account_native_amount
+    bcv_dict = resolve_effective_bcv_rate(db)
+    active_bcv = float(bcv_dict.get("rate") or 881.0664)
     accounts = get_active_accounts(db, include_inactive=all)
     res = []
     for a in accounts:
-        ingresos = db.query(func.coalesce(func.sum(Transaction.amount_original), 0.0)).filter(
+        txs_acc = db.query(Transaction).filter(
             Transaction.account_id == a.id,
-            Transaction.movement_type == "INGRESO",
             Transaction.status != "ANULADO"
-        ).scalar() or 0.0
-
-        egresos = db.query(func.coalesce(func.sum(Transaction.amount_original), 0.0)).filter(
-            Transaction.account_id == a.id,
-            Transaction.movement_type == "EGRESO",
-            Transaction.status != "ANULADO"
-        ).scalar() or 0.0
+        ).all()
+        ingresos = sum(resolve_tx_account_native_amount(t, a.currency, active_bcv) for t in txs_acc if t.movement_type == "INGRESO")
+        egresos = sum(resolve_tx_account_native_amount(t, a.currency, active_bcv) for t in txs_acc if t.movement_type == "EGRESO")
 
         calc_balance = (a.initial_balance or 0.0) + float(ingresos) - float(egresos)
 

@@ -54,6 +54,40 @@ def resolve_tx_inflow_amounts(tx: Any, active_bcv: float) -> Tuple[float, float]
     return round(cash_in_usd, 2), round(cash_in_orig, 2)
 
 
+def is_bs_collection(tx: Any) -> bool:
+    """
+    Determina si un cobro ingresó efectivamente en Bolívares (VES):
+    - Si tiene cuenta receptora real (no virtual), manda la moneda nativa de la cuenta receptora (VES vs USD/USDT).
+    - Si no tiene cuenta asociada, usa la moneda registrada en la transacción.
+    """
+    acc = getattr(tx, "account", None)
+    if acc and getattr(acc, "currency", None):
+        acc_type = (getattr(acc, "account_type", "") or "").upper()
+        acc_name = (getattr(acc, "name", "") or "").upper()
+        if acc_type not in ("CXC", "RETENCION_CLIENTE", "OTRO") and "CXC" not in acc_name and "RETENC" not in acc_name:
+            return (acc.currency or "").upper() in ("VES", "BS", "BS.")
+    return str(getattr(tx, "currency", "") or "").upper() in ("VES", "BS", "BS.")
+
+
+def resolve_tx_account_native_amount(tx: Any, account_currency: str, active_bcv: float) -> float:
+    """
+    Devuelve el monto de una transacción en la moneda nativa de su cuenta (account_currency).
+    Si la cuenta es VES pero un abono se guardó con monto en USD y tasa <= 1.0, lo convierte con active_bcv.
+    """
+    acc_curr = (account_currency or "USD").upper()
+    amt_usd = float(getattr(tx, "amount_usd", 0.0) or 0.0)
+    amt_orig = float(getattr(tx, "amount_original", 0.0) or 0.0)
+    tx_curr = (getattr(tx, "currency", "USD") or "USD").upper()
+    tx_rate = float(getattr(tx, "exchange_rate", 1.0) or 1.0)
+
+    if acc_curr in ("VES", "BS", "BS."):
+        if tx_curr not in ("VES", "BS", "BS.") or (tx_rate <= 1.0 and amt_usd > 0 and abs(amt_orig - amt_usd) < 0.05):
+            return round(amt_usd * (tx_rate if tx_rate > 1.0 else active_bcv), 2)
+        return round(amt_orig, 2)
+    else:
+        return round(amt_usd if amt_usd > 0 else amt_orig, 2)
+
+
 def classify_inflow_channel(tx: Any) -> Tuple[str, str, Optional[str]]:
     """
     Clasifica de forma única y consistente el canal de cobro de un INGRESO.

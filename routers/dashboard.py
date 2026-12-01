@@ -54,39 +54,30 @@ def get_cash_flow(
         ).first()
         init_bal = m_rec.initial_balance if m_rec else acc.initial_balance
 
-        ingresos_orig = db.query(func.coalesce(func.sum(Transaction.amount_original), 0.0)).filter(
+        from services.treasury_ledger_service import resolve_tx_account_native_amount
+        acc_txs = db.query(Transaction).filter(
             Transaction.account_id == acc.id,
-            Transaction.movement_type == "INGRESO",
-            Transaction.subtype != "TRASPASO_ENTRADA",
             Transaction.status != "ANULADO",
             Transaction.date >= start_date,
             Transaction.date <= end_date
-        ).scalar()
+        ).all()
 
-        egresos_orig = db.query(func.coalesce(func.sum(Transaction.amount_original), 0.0)).filter(
-            Transaction.account_id == acc.id,
-            Transaction.movement_type == "EGRESO",
-            Transaction.subtype != "TRASPASO_SALIDA",
-            Transaction.status != "ANULADO",
-            Transaction.date >= start_date,
-            Transaction.date <= end_date
-        ).scalar()
-
-        traspasos_in = db.query(func.coalesce(func.sum(Transaction.amount_original), 0.0)).filter(
-            Transaction.account_id == acc.id,
-            Transaction.subtype == "TRASPASO_ENTRADA",
-            Transaction.status != "ANULADO",
-            Transaction.date >= start_date,
-            Transaction.date <= end_date
-        ).scalar()
-
-        traspasos_out = db.query(func.coalesce(func.sum(Transaction.amount_original), 0.0)).filter(
-            Transaction.account_id == acc.id,
-            Transaction.subtype == "TRASPASO_SALIDA",
-            Transaction.status != "ANULADO",
-            Transaction.date >= start_date,
-            Transaction.date <= end_date
-        ).scalar()
+        ingresos_orig = sum(
+            resolve_tx_account_native_amount(t, acc.currency, month_avg_rate)
+            for t in acc_txs if t.movement_type == "INGRESO" and t.subtype != "TRASPASO_ENTRADA"
+        )
+        egresos_orig = sum(
+            resolve_tx_account_native_amount(t, acc.currency, month_avg_rate)
+            for t in acc_txs if t.movement_type == "EGRESO" and t.subtype != "TRASPASO_SALIDA"
+        )
+        traspasos_in = sum(
+            resolve_tx_account_native_amount(t, acc.currency, month_avg_rate)
+            for t in acc_txs if t.subtype == "TRASPASO_ENTRADA"
+        )
+        traspasos_out = sum(
+            resolve_tx_account_native_amount(t, acc.currency, month_avg_rate)
+            for t in acc_txs if t.subtype == "TRASPASO_SALIDA"
+        )
 
         final_orig = init_bal + ingresos_orig - egresos_orig + traspasos_in - traspasos_out
 
@@ -733,7 +724,7 @@ def get_director_kpis(
 
     # 6. KPI de Correcciones y Errores Operativos (Egresos y Pagos Editados)
     audit_start_dt = datetime.datetime.combine(start_date, datetime.time.min)
-    audit_end_dt = datetime.datetime.combine(end_date, datetime.time.max)
+    audit_end_dt = datetime.datetime.combine(end_date, datetime.time.max) + datetime.timedelta(hours=5)
     
     correction_logs = db.query(AuditLog).filter(
         AuditLog.action.in_(["CORRECCION_EMERGENCIA_EGRESO", "UPDATE_TRANSACTION"]),

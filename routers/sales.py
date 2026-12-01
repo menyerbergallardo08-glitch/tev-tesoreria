@@ -167,7 +167,11 @@ def get_live_monitor(
         if t.movement_type == "INGRESO":
             sale_value = t.credit_original_amount_usd if (t.is_credit and t.credit_original_amount_usd and t.credit_original_amount_usd > 0) else t.amount_usd
 
-            if t.doc_type == "NOTA_ENTREGA":
+            if t.subtype in ["ABONO_CXC", "COBRO_CXC"]:
+                abonos_today_usd += t.amount_usd
+            elif t.subtype == "RETENCION_CLIENTE_CXC":
+                pass
+            elif t.doc_type == "NOTA_ENTREGA":
                 if t.is_credit:
                     not_credito_usd += sale_value
                 else:
@@ -177,8 +181,6 @@ def get_live_monitor(
                     fac_credito_usd += sale_value
                 else:
                     fac_contado_usd += sale_value
-            elif t.subtype in ["ABONO_CXC", "COBRO_CXC"]:
-                abonos_today_usd += t.amount_usd
 
             # Fondos físicos / bancarios efectivamente ingresados en caja hoy (SOLO ENTRADAS, sin cruzar egresos)
             from services.treasury_ledger_service import resolve_tx_inflow_amounts
@@ -479,7 +481,11 @@ def get_accumulated_sales(
     for t in txs:
         sale_val = t.credit_original_amount_usd if (t.is_credit and t.credit_original_amount_usd and t.credit_original_amount_usd > 0) else t.amount_usd
         if t.movement_type == "INGRESO":
-            if t.doc_type == "NOTA_ENTREGA":
+            if t.subtype in ["COBRO_CXC", "ABONO_CXC"]:
+                total_abonos_cxc_usd += t.amount_usd
+            elif t.subtype == "RETENCION_CLIENTE_CXC":
+                total_retentions_iva_usd += t.amount_usd
+            elif t.doc_type == "NOTA_ENTREGA":
                 if t.is_credit:
                     not_credito_usd += sale_val
                 else:
@@ -489,12 +495,8 @@ def get_accumulated_sales(
                     fac_credito_usd += sale_val
                 else:
                     fac_contado_usd += sale_val
-            elif t.subtype in ["COBRO_CXC", "ABONO_CXC"]:
-                total_abonos_cxc_usd += t.amount_usd
-            elif t.subtype == "RETENCION_CLIENTE_CXC":
-                total_retentions_iva_usd += t.amount_usd
             
-            if t.tax_retention_amount and t.tax_retention_amount > 0:
+            if t.subtype != "RETENCION_CLIENTE_CXC" and t.tax_retention_amount and t.tax_retention_amount > 0:
                 total_retentions_iva_usd += t.tax_retention_amount
         elif t.movement_type == "EGRESO":
             if t.subtype in ["DEVOLUCION_VENTA", "DEVOLUCION_CLIENTE"] or t.doc_type in ["DEVOLUCION", "NOTA_CREDITO"]:

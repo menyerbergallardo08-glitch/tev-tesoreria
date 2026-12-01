@@ -175,6 +175,69 @@
                 </div>
               </div>
             </div>
+
+            <!-- TABLA DE CONTROL: CORRECCIONES Y ERRORES OPERATIVOS -->
+            <div class="bg-amber-50/70 p-5 rounded-3xl border border-amber-200 space-y-3 mt-6">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                  <span class="text-2xl">🚨</span>
+                  <div>
+                    <h4 class="text-sm font-black text-amber-950 uppercase tracking-wider">
+                      Control de Errores Operativos y Correcciones de Egresos
+                    </h4>
+                    <p class="text-xs text-amber-800 font-medium">
+                      Auditoría directa de pagos y gastos editados tras su registro original
+                    </p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="px-3 py-1 bg-amber-200 text-amber-950 rounded-xl text-xs font-black">
+                    <span x-text="directorKpis?.operational_corrections_kpi?.total_count || 0"></span> Correcciones en el Mes
+                  </span>
+                </div>
+              </div>
+
+              <div class="overflow-x-auto bg-white rounded-2xl border border-amber-200">
+                <table class="w-full text-left text-xs border-collapse">
+                  <thead class="bg-amber-100/60 text-amber-950 font-bold border-b border-amber-200">
+                    <tr>
+                      <th class="p-3">Fecha y Hora</th>
+                      <th class="p-3">Usuario</th>
+                      <th class="p-3 text-center">ID Mov.</th>
+                      <th class="p-3">Beneficiario / Ref.</th>
+                      <th class="p-3 text-right">Monto Original</th>
+                      <th class="p-3 text-right">Monto Corregido</th>
+                      <th class="p-3">Motivo del Error / Justificación</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-amber-100">
+                    <template x-if="!directorKpis?.operational_corrections_kpi?.recent_corrections?.length">
+                      <tr>
+                        <td colspan="7" class="p-6 text-center text-amber-800/60 font-medium">
+                          No se han registrado correcciones operativas de emergencia en este período.
+                        </td>
+                      </tr>
+                    </template>
+                    <template x-for="cor in (directorKpis?.operational_corrections_kpi?.recent_corrections || [])" :key="cor.id">
+                      <tr class="hover:bg-amber-50/50 transition">
+                        <td class="p-3 font-mono text-[11px] text-gray-700 whitespace-nowrap" x-text="cor.timestamp"></td>
+                        <td class="p-3 font-bold text-gray-900" x-text="cor.username"></td>
+                        <td class="p-3 text-center font-mono font-bold text-amber-900" x-text="'#' + cor.entity_id"></td>
+                        <td class="p-3">
+                          <p class="font-bold text-gray-800" x-text="cor.beneficiary || '-'"></p>
+                          <p class="text-[10px] text-gray-500 font-mono" x-show="cor.reference" x-text="'Ref: ' + cor.reference"></p>
+                        </td>
+                        <td class="p-3 text-right font-semibold text-gray-600 line-through" x-text="cor.prev_amount ? formatNumber(cor.prev_amount) + ' ' + cor.currency : '-'"></td>
+                        <td class="p-3 text-right font-black text-amber-900" x-text="formatNumber(cor.new_amount) + ' ' + cor.currency"></td>
+                        <td class="p-3">
+                          <span class="inline-block bg-amber-100 text-amber-900 px-2 py-0.5 rounded-lg text-xs font-bold" x-text="cor.reason"></span>
+                        </td>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </template>
 
@@ -196,11 +259,38 @@
             Detalle Día a Día
           </button>
         </div>
+ 
+        <!-- Selector Con / Sin Diferencial Cambiario -->
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-100 p-3 rounded-2xl border border-slate-200">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-black text-slate-700 uppercase tracking-wider pl-1">Cálculo de Flujo:</span>
+            <div class="inline-flex p-1 bg-white rounded-xl shadow-xs border border-gray-200">
+              <button type="button" @click="cashFlowViewMode = 'with_fx'"
+                      :class="cashFlowViewMode === 'with_fx' ? 'bg-teal-700 text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'"
+                      class="px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+                <span>🌐</span> Con Diferencial Cambiario
+              </button>
+              <button type="button" @click="cashFlowViewMode = 'without_fx'"
+                      :class="cashFlowViewMode === 'without_fx' ? 'bg-teal-700 text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'"
+                      class="px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+                <span>📊</span> Sin Diferencial Cambiario (Operativo Puro)
+              </button>
+            </div>
+          </div>
+          <div class="text-xs font-medium text-slate-600 pr-2">
+            <template x-if="cashFlowViewMode === 'with_fx'">
+              <span>💡 Refleja saldos reales en billeteras/bancos considerando diferencial cambiario por traspasos y pagos.</span>
+            </template>
+            <template x-if="cashFlowViewMode === 'without_fx'">
+              <span>💡 Muestra flujo operativo directo (Ingresos Operativos - Gastos - Pagos - Retiros) sin efecto cambiario.</span>
+            </template>
+          </div>
+        </div>
 
         <!-- SUB-VISTA 1: RESUMEN DEL MES Y BILLETERAS -->
         <div x-show="cashFlowSubTab === 'resumen'" class="space-y-6">
 
-          <!-- Tarjetas del Flujo con Diferencial Cambiario -->
+          <!-- Tarjetas del Flujo con Selector de Diferencial Cambiario -->
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <div class="bg-white p-6 rounded-3xl shadow-sm border border-gray-200 flex flex-col justify-between">
               <p class="text-xs font-bold text-gray-400 uppercase tracking-wider">(=) Saldo Inicial Total</p>
@@ -221,10 +311,17 @@
               <p class="text-2xl font-black text-rose-900 mt-2">$<span x-text="formatNumber(cashFlowData.total_outflows_usd)"></span></p>
               <div class="text-xs text-rose-700 mt-1">
                 Gastos: $<span x-text="formatNumber(cashFlowData.outflows_breakdown?.gastos_operativos_usd)"></span> | Prov: $<span x-text="formatNumber(cashFlowData.outflows_breakdown?.pagos_proveedores_usd)"></span>
+                <template x-if="cashFlowData.financing_outflows_usd > 0">
+                  <div class="mt-1 text-purple-800 font-bold">
+                    👤 Retiros Socios: -$<span x-text="formatNumber(cashFlowData.financing_outflows_usd)"></span>
+                  </div>
+                </template>
               </div>
             </div>
 
-            <div class="p-6 rounded-3xl shadow-sm border flex flex-col justify-between"
+            <!-- Card 4 Dinámica: Diferencial Cambiario (Con FX) O Flujo Neto Operativo (Sin FX) -->
+            <div x-show="cashFlowViewMode === 'with_fx'"
+                 class="p-6 rounded-3xl shadow-sm border flex flex-col justify-between"
                  :class="cashFlowData.fx_differential_usd >= 0 ? 'bg-blue-50 border-blue-200' : 'bg-amber-50 border-amber-200'">
               <p class="text-xs font-bold uppercase tracking-wider"
                  :class="cashFlowData.fx_differential_usd >= 0 ? 'text-blue-700' : 'text-amber-700'">
@@ -234,13 +331,29 @@
                  :class="cashFlowData.fx_differential_usd >= 0 ? 'text-blue-900' : 'text-amber-900'">
                 $<span x-text="formatNumber(cashFlowData.fx_differential_usd)"></span>
               </p>
-              <p class="text-xs opacity-80 mt-1">Resultado de traspasos de divisas</p>
+              <p class="text-xs opacity-80 mt-1">Resultado por tipo de cambio</p>
+            </div>
+
+            <div x-show="cashFlowViewMode === 'without_fx'"
+                 class="p-6 rounded-3xl shadow-sm border border-indigo-200 bg-indigo-50 flex flex-col justify-between">
+              <p class="text-xs font-bold text-indigo-700 uppercase tracking-wider">
+                (=) Flujo Neto Operativo
+              </p>
+              <p class="text-2xl font-black mt-2"
+                 :class="(cashFlowData.net_flow_without_fx || 0) >= 0 ? 'text-indigo-900' : 'text-rose-900'">
+                $<span x-text="formatNumber(cashFlowData.net_flow_without_fx || 0)"></span>
+              </p>
+              <p class="text-xs text-indigo-600 mt-1">Ingresos menos Egresos (Puro)</p>
             </div>
 
             <div class="bg-teal-900 text-white p-6 rounded-3xl shadow-sm flex flex-col justify-between">
-              <p class="text-xs font-bold text-teal-200 uppercase tracking-wider">(=) Saldo Final Disponible</p>
-              <p class="text-2xl font-black mt-2 text-white">$<span x-text="formatNumber(cashFlowData.final_balance_usd)"></span></p>
-              <p class="text-xs text-teal-200 mt-1">En todas las cajas y bancos</p>
+              <p class="text-xs font-bold text-teal-200 uppercase tracking-wider">
+                <span x-text="cashFlowViewMode === 'with_fx' ? '(=) Saldo Final Disponible' : '(=) Saldo Final Sin FX'"></span>
+              </p>
+              <p class="text-2xl font-black mt-2 text-white">
+                $<span x-text="formatNumber(cashFlowViewMode === 'with_fx' ? cashFlowData.final_balance_usd : ((cashFlowData.initial_balance_usd || 0) + (cashFlowData.net_flow_without_fx || 0)))"></span>
+              </p>
+              <p class="text-xs text-teal-200 mt-1" x-text="cashFlowViewMode === 'with_fx' ? 'En todas las cajas y bancos' : 'Sin impacto por tasa de cambio'"></p>
             </div>
           </div>
 
@@ -596,7 +709,3 @@
         </div>
 
       </div>
-
-      <!-- ======================================================== -->
-      <!-- TAB 4: PRESUPUESTOS Y ALERTAS (IDÉNTICO AL EXCEL) -->
-      <!-- ======================================================== -->

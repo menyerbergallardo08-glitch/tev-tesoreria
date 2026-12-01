@@ -27,10 +27,12 @@ function app() {
   return {
     ...(window.TEVState || {}),
     ...(window.TEVAuthCore || {}),
+    ...(window.TEVUsersAudit || {}),
     ...(window.TEVPosSales || {}),
     ...(window.TEVCxcCollections || {}),
     ...(window.TEVCashClose || {}),
     ...(window.TEVExpenses || {}),
+    ...(window.TEVCatalogEntities || {}),
     ...(window.TEVReports || {})
   };
 }

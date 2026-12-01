@@ -106,7 +106,7 @@
               </tbody>
               <tfoot>
                 <tr class="bg-gray-50 font-black border-t-2 border-gray-300 text-gray-900">
-                  <td class="p-4" colspan="2">TOTAL GENERAL</td>
+                  <td class="p-4" colspan="3">TOTAL GENERAL</td>
                   <td class="p-4 text-right">$<span x-text="formatNumber(calculateTotalBudget())"></span></td>
                   <td class="p-4 text-right text-rose-600">$<span x-text="formatNumber(calculateTotalSpent())"></span></td>
                   <td class="p-4 text-right" :class="calculateTotalRemaining() < 0 ? 'text-rose-600' : 'text-emerald-700'">
@@ -179,7 +179,3 @@
           </div>
         </div>
       </div>
-
-      <!-- ======================================================== -->
-      <!-- TAB 6: GESTIÓN DE USUARIOS (DIRECTIVO) -->
-      <!-- ======================================================== -->
