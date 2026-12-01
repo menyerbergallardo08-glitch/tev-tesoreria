@@ -253,10 +253,11 @@ def get_live_monitor(
                     account_funds[target_a_id]["orig"] += cash_in_orig
 
             # EXCLUSIVO VENTAS: En el stream de ventas del turno SOLO entran ventas reales
+            from services.treasury_ledger_service import format_ve_time
             recent_stream.append({
                 "id": t.id,
                 "date": t.date.isoformat() if t.date else "",
-                "created_at": t.created_at.strftime("%I:%M %p") if t.created_at else "",
+                "created_at": format_ve_time(t.created_at),
                 "doc_type": t.doc_type,
                 "doc_number": t.doc_number,
                 "client_name": t.client_name or t.beneficiary,
@@ -393,9 +394,10 @@ def get_live_monitor(
 
     total_sales_today = fac_contado_usd + fac_credito_usd + not_contado_usd + not_credito_usd - returns_today_usd
 
+    from services.treasury_ledger_service import now_ve
     return {
         "date": target_date.isoformat(),
-        "time": datetime.datetime.now().strftime("%I:%M:%S %p"),
+        "time": now_ve().strftime("%I:%M:%S %p"),
         "bcv_rate": active_bcv,
         "sales": {
             "fac_contado_usd": round(fac_contado_usd, 2),

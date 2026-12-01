@@ -33,16 +33,16 @@
   <link rel="stylesheet" href="/static/css/styles.css">
   <!-- Logica y Estado Reactivo Alpine.js Desacoplado -->
     <!-- Modulos de Arquitectura Desacoplada (<600 lineas cada uno) -->
-  <script src="/static/js/state.js?v=2.6.8"></script>
-  <script src="/static/js/controllers/auth_core.js?v=2.6.8"></script>
-  <script src="/static/js/controllers/users_audit.js?v=2.6.8"></script>
-  <script src="/static/js/controllers/pos_sales.js?v=2.6.8"></script>
-  <script src="/static/js/controllers/cxc_collections.js?v=2.6.8"></script>
-  <script src="/static/js/controllers/cash_close.js?v=2.6.8"></script>
-  <script src="/static/js/controllers/expenses.js?v=2.6.8"></script>
-  <script src="/static/js/controllers/catalog_entities.js?v=2.6.8"></script>
-  <script src="/static/js/controllers/reports.js?v=2.6.8"></script>
-  <script src="/static/js/app_orchestrator.js?v=2.6.8"></script>
+  <script src="/static/js/state.js?v=2.6.9"></script>
+  <script src="/static/js/controllers/auth_core.js?v=2.6.9"></script>
+  <script src="/static/js/controllers/users_audit.js?v=2.6.9"></script>
+  <script src="/static/js/controllers/pos_sales.js?v=2.6.9"></script>
+  <script src="/static/js/controllers/cxc_collections.js?v=2.6.9"></script>
+  <script src="/static/js/controllers/cash_close.js?v=2.6.9"></script>
+  <script src="/static/js/controllers/expenses.js?v=2.6.9"></script>
+  <script src="/static/js/controllers/catalog_entities.js?v=2.6.9"></script>
+  <script src="/static/js/controllers/reports.js?v=2.6.9"></script>
+  <script src="/static/js/app_orchestrator.js?v=2.6.9"></script>
   <style>[x-cloak] { display: none !important; }</style>
 </head>
 <body class="bg-slate-50 text-gray-800 min-h-screen" x-data="app()" x-init="initApp()">
@@ -898,12 +898,22 @@
             <p class="text-xs text-gray-500">Arqueo instantáneo de gaveta y saldos exactos a cualquier hora del día</p>
           </div>
 
-          <div class="flex items-center gap-3">
+          <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+            <button type="button" @click="setCuadreDate('yesterday')" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer" title="Ver monitor del día anterior">
+              <span>⏪</span> Ayer
+            </button>
+            <button type="button" @click="setCuadreDate('today')" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer" title="Volver al día de hoy">
+              <span>📅</span> Hoy
+            </button>
+            <div class="flex items-center gap-1.5 bg-slate-50 border border-gray-300 rounded-xl px-3 py-1.5 text-xs font-bold">
+              <span>📅 Fecha:</span>
+              <input type="date" x-model="cuadreDate" @change="loadLiveMonitor()" class="bg-transparent border-0 text-xs font-black text-gray-800 cursor-pointer focus:outline-none">
+            </div>
             <div class="text-right">
-              <p class="text-xs font-bold text-gray-400">Hora del Sistema:</p>
+              <p class="text-xs font-bold text-gray-400">Hora VE:</p>
               <p class="text-sm font-black text-gray-800" x-text="liveMonitorData?.time || '--:--'"></p>
             </div>
-            <button @click="loadLiveMonitor()" class="p-2.5 bg-slate-100 hover:bg-slate-200 text-gray-700 rounded-xl text-xs font-bold transition flex items-center gap-1">
+            <button @click="loadLiveMonitor()" class="p-2.5 bg-slate-100 hover:bg-slate-200 text-gray-700 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer">
               <span>🔄</span> Actualizar
             </button>
           </div>

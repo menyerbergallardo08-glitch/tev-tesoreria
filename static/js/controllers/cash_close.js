@@ -35,6 +35,9 @@ window.TEVCashClose = {
           const dd = String(d.getDate()).padStart(2, '0');
           this.cuadreDate = `${yyyy}-${mm}-${dd}`;
           await this.loadCashCloseSummary();
+          if (typeof this.loadLiveMonitor === 'function') {
+            await this.loadLiveMonitor();
+          }
         },
 
         async loadCashCloseHistory() {

@@ -133,7 +133,7 @@ def get_cash_close_summary(
     retentions_iva_usd = 0.0
     retentions_islr_usd = 0.0
 
-    from services.treasury_ledger_service import resolve_tx_inflow_amounts, classify_inflow_channel
+    from services.treasury_ledger_service import resolve_tx_inflow_amounts, classify_inflow_channel, format_ve_time
 
     for t in txs:
         acc = t.account
@@ -231,7 +231,7 @@ def get_cash_close_summary(
 
         transactions_audit.append({
             "id": t.id,
-            "time": t.created_at.strftime("%I:%M %p") if t.created_at else "",
+            "time": format_ve_time(t.created_at),
             "movement_type": t.movement_type,
             "subtype": t.subtype,
             "doc_type": t.doc_type or "RECIBO",

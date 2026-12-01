@@ -1,4 +1,21 @@
+import datetime
 from typing import Tuple, Optional, Any
+
+TZ_VE = datetime.timezone(datetime.timedelta(hours=-4))
+
+
+def now_ve() -> datetime.datetime:
+    """Retorna la fecha y hora actual en Venezuela (UTC-4)."""
+    return datetime.datetime.now(TZ_VE)
+
+
+def format_ve_time(dt: Optional[datetime.datetime], with_seconds: bool = False) -> str:
+    """Convierte un datetime UTC (naive o aware) a hora local Venezuela (UTC-4) formateada."""
+    if not dt:
+        return ""
+    dt_utc = dt.replace(tzinfo=datetime.timezone.utc) if dt.tzinfo is None else dt
+    dt_ve = dt_utc.astimezone(TZ_VE)
+    return dt_ve.strftime("%I:%M:%S %p" if with_seconds else "%I:%M %p")
 
 
 def resolve_tx_inflow_amounts(tx: Any, active_bcv: float) -> Tuple[float, float]:
