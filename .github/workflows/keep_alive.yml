@@ -1,0 +1,15 @@
+name: TEV Tesorería - Keep Alive (8AM - 8PM VE)
+
+on:
+  schedule:
+    # 12:00 a 23:48 UTC = 08:00 AM a 07:48 PM hora Venezuela (UTC-4), cada 12 min
+    - cron: '*/12 12-23 * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Render /health endpoint
+        run: |
+          curl -fsS --max-time 30 https://tev-tesoreria-prod.onrender.com/health
