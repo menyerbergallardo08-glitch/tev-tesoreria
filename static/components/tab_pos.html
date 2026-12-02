@@ -517,7 +517,7 @@
                     <div class="flex items-center justify-between mb-1.5">
                       <span class="text-[11px] font-black text-purple-950">Calcular Porcentaje de Retención Automático:</span>
                       <span class="text-[10px] text-purple-700 font-bold" x-show="(liveSaleForm.amount_original || 0) > 0">
-                        (Base: $<span x-text="getRetentionCalculations().base"></span> | IVA 16%: $<span x-text="getRetentionCalculations().iva"></span>)
+                        (Base: <span x-text="(liveSaleForm.currency === 'VES' ? 'Bs. ' : '$') + getRetentionCalculations().base"></span> | IVA 16%: <span x-text="(liveSaleForm.currency === 'VES' ? 'Bs. ' : '$') + getRetentionCalculations().iva"></span>)
                       </span>
                     </div>
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -543,7 +543,7 @@
                   <!-- Campos de Monto Retenido y N° Comprobante 14 Dígitos -->
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2.5 border-t border-purple-200">
                     <div>
-                      <label class="block text-[11px] font-black text-purple-950 mb-1">Monto Retenido ($ USD):</label>
+                      <label class="block text-[11px] font-black text-purple-950 mb-1" x-text="liveSaleForm.currency === 'VES' ? 'Monto Retenido (Bs. VES):' : 'Monto Retenido ($ USD):'"></label>
                       <input type="number" step="0.01" min="0.01" x-model.number="liveSaleForm.tax_retention_amount" placeholder="0.00"
                              class="w-full p-2.5 border border-purple-300 rounded-xl text-xs font-bold bg-white focus:ring-2 focus:ring-purple-500">
                       
@@ -555,7 +555,7 @@
                         </div>
                         <div class="flex justify-between text-emerald-800 font-black">
                           <span>Neto Real a Cobrar:</span>
-                          <span x-text="'$' + formatNumber(getRetentionCalculations().netToPay)"></span>
+                          <span x-text="(liveSaleForm.currency === 'VES' ? 'Bs. ' : '$') + formatNumber(getRetentionCalculations().netToPay)"></span>
                         </div>
                       </div>
                     </div>

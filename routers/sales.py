@@ -165,7 +165,10 @@ def get_live_monitor(
         acc_name = acc.name.upper() if acc else ""
 
         if t.movement_type == "INGRESO":
-            sale_value = t.credit_original_amount_usd if (t.is_credit and t.credit_original_amount_usd and t.credit_original_amount_usd > 0) else t.amount_usd
+            if t.credit_original_amount_usd and t.credit_original_amount_usd > 0 and (t.is_credit or (t.tax_retention_amount or 0) > 0):
+                sale_value = t.credit_original_amount_usd
+            else:
+                sale_value = t.amount_usd
 
             if t.subtype in ["ABONO_CXC", "COBRO_CXC"]:
                 abonos_today_usd += t.amount_usd
@@ -482,7 +485,10 @@ def get_accumulated_sales(
     recent_records = []
 
     for t in txs:
-        sale_val = t.credit_original_amount_usd if (t.is_credit and t.credit_original_amount_usd and t.credit_original_amount_usd > 0) else t.amount_usd
+        if t.credit_original_amount_usd and t.credit_original_amount_usd > 0 and (t.is_credit or (t.tax_retention_amount or 0) > 0):
+            sale_val = t.credit_original_amount_usd
+        else:
+            sale_val = t.amount_usd
         if t.movement_type == "INGRESO":
             if t.subtype in ["COBRO_CXC", "ABONO_CXC"]:
                 total_abonos_cxc_usd += t.amount_usd

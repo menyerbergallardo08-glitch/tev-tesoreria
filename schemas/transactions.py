@@ -55,6 +55,7 @@ class TransactionUpdate(BaseModel):
     doc_number: Optional[str] = None
     is_credit: Optional[bool] = None
     credit_status: Optional[str] = None
+    tax_retention_amount: Optional[float] = None
     pos_terminal: Optional[str] = None
     pos_lot_number: Optional[str] = None
     description: Optional[str] = None

@@ -328,14 +328,32 @@ def create_sale_transaction(db: Session, user: User, data, ip_address: str = "")
     else:
         # Venta de Contado
         is_nc = (getattr(data, 'payment_method', '') == 'NOTA_CREDITO')
-        cash_impact = 0.0 if is_nc else amount_total
+        if is_nc:
+            cash_orig = 0.0
+            cash_impact = 0.0
+            ret_usd = 0.0
+        elif ret_amount > 0:
+            if currency == 'VES':
+                ret_orig = min(ret_amount, amount_original_val)
+                ret_usd = round(ret_orig / rate, 2)
+                cash_orig = round(max(0.0, amount_original_val - ret_orig), 2)
+                cash_impact = round(cash_orig / rate, 2)
+            else:
+                ret_usd = min(ret_amount, amount_total)
+                cash_orig = round(max(0.0, amount_original_val - ret_usd), 2)
+                cash_impact = round(max(0.0, amount_total - ret_usd), 2)
+        else:
+            cash_orig = amount_original_val
+            cash_impact = amount_total
+            ret_usd = 0.0
+
         tx = Transaction(
             branch_id=user.branch_id,
             date=sale_date,
             movement_type='INGRESO',
             subtype='VENTA_DIARIA',
             account_id=target_acc_id,
-            amount_original=0.0 if is_nc else amount_original_val,
+            amount_original=cash_orig,
             currency=currency,
             exchange_rate=rate,
             amount_usd=cash_impact,
@@ -352,7 +370,7 @@ def create_sale_transaction(db: Session, user: User, data, ip_address: str = "")
             reference_number=data.reference_number,
             pos_terminal=clean_pos_terminal,
             pos_lot_number=clean_pos_lot,
-            tax_retention_amount=ret_amount,
+            tax_retention_amount=ret_usd,
             tax_retention_proof=ret_proof,
             description=f"Venta compensada con Nota de Crédito #{data.reference_number or ''}. {data.description or ''}".strip() if is_nc else (data.description or f"Venta de Contado {data.doc_type} #{data.doc_number or ''}".strip()),
             status='REGISTRADO',

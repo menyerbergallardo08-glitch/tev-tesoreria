@@ -402,5 +402,50 @@ def test_nota_credito_with_empty_downpayment_account_id():
     assert res.status_code == 200
 
 
+def test_contado_ves_invoice_with_seniat_retention_nets_bank_and_converts_retention_usd():
+    """Verifica que una Factura Fiscal De Contado en VES con retención SENIAT descuente la retención del banco y guarde retención en USD."""
+    res_login = client.post("/api/auth/login", json={"username": "master", "password": "master2026*"})
+    assert res_login.status_code == 200
+    headers = {"Authorization": f"Bearer {res_login.json()['access_token']}"}
+
+    db = SessionLocal()
+    try:
+        acc_banesco = db.query(TreasuryAccount).filter(TreasuryAccount.name.ilike("%Banesco Banco Universal%")).first()
+        acc_id = acc_banesco.id
+    finally:
+        db.close()
+
+    res = client.post("/api/sales/live", json={
+        "date": "2026-12-31",
+        "doc_type": "FACTURA_FISCAL",
+        "doc_number": "FACT-RET-VES-1",
+        "client_name": "FILIOPTIC TEST",
+        "is_credit": False,
+        "amount_original": 752532.18,
+        "currency": "VES",
+        "exchange_rate": 932.09,
+        "account_id": acc_id,
+        "payment_method": "PAGO_MOVIL",
+        "tax_retention_amount": 77848.16,
+        "tax_retention_proof": "20261200000123",
+        "seller_code": "25"
+    }, headers=headers)
+    assert res.status_code == 200
+    assert abs(res.json()["amount_usd"] - 723.84) < 0.02
+
+    lm = client.get("/api/sales/live-monitor?date=2026-12-31", headers=headers).json()
+    cc = client.get("/api/cash-close/summary?date=2026-12-31", headers=headers).json()
+    ac = client.get("/api/sales/accumulated?filter_mode=dia&date=2026-12-31", headers=headers).json()
+
+    banesco_card = next(c for c in lm["accounts_cards"] if "Banesco Banco Universal" in c["name"])
+    assert abs(banesco_card["amount_original"] - 674684.02) < 0.05
+    assert abs(lm["sales"]["fac_contado_usd"] - 807.36) < 0.02
+    assert abs(cc["collections_summary"]["bank_transfers_ves_in"] - 674684.02) < 0.05
+    assert abs(cc["collections_summary"]["retentions_iva_usd"] - 83.52) < 0.02
+    assert abs(cc["sales_summary"]["ventas_contado_usd"] - 807.36) < 0.02
+    assert abs(ac["fac_contado_usd"] - 807.36) < 0.02
+    assert abs(ac["total_retentions_iva_usd"] - 83.52) < 0.02
+
+
 if __name__ == "__main__":
     run_financial_regressions()
