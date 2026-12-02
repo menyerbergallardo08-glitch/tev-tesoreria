@@ -56,8 +56,8 @@
           </div>
         </div>
 
-        <!-- 5 Tarjetas Ejecutivas Claras e Inequívocas -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+        <!-- 6 Tarjetas Ejecutivas Claras e Inequívocas -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5">
           
           <!-- 1. Total Facturación Fiscal -->
           <div class="bg-emerald-50 p-4 rounded-2xl border border-emerald-200 flex flex-col justify-between">
@@ -101,7 +101,16 @@
             <p class="text-[10px] text-indigo-700 font-semibold mt-2">Cuentas por Cobrar generadas</p>
           </div>
 
-          <!-- 5. Venta Neta Total -->
+          <!-- 5. Retenciones IVA / ISLR SENIAT -->
+          <div class="bg-purple-50 p-4 rounded-2xl border border-purple-200 flex flex-col justify-between">
+            <div>
+              <p class="text-[11px] font-black text-purple-900 uppercase">📑 Retenciones SENIAT</p>
+              <p class="text-xl font-black text-purple-950 mt-1" x-text="'$' + formatNumber(salesAccumulatedData?.total_retentions_iva_usd || 0)"></p>
+            </div>
+            <p class="text-[10px] text-purple-700 font-semibold mt-2">Comprobantes IVA / ISLR recibidos</p>
+          </div>
+
+          <!-- 6. Venta Neta Total -->
           <div class="bg-slate-900 text-white p-4 rounded-2xl flex flex-col justify-between shadow-md">
             <div>
               <p class="text-[11px] font-black text-emerald-300 uppercase">⭐ Venta Comercial Neta Total</p>
