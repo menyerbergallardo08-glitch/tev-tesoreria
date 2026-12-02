@@ -183,33 +183,33 @@ def get_live_monitor(
                     fac_contado_usd += sale_value
 
             # Fondos físicos / bancarios efectivamente ingresados en caja hoy (SOLO ENTRADAS, sin cruzar egresos)
-            from services.treasury_ledger_service import resolve_tx_inflow_amounts
+            from services.treasury_ledger_service import resolve_tx_inflow_amounts, classify_inflow_channel
             cash_in_usd, cash_in_orig = resolve_tx_inflow_amounts(t, active_bcv)
+            ch_type, _, pos_bank_key = classify_inflow_channel(t)
 
             if cash_in_usd > 0:
-                if "EFECTIVO USD" in acc_name:
-                    cash_usd_expected += cash_in_orig if t.currency == "USD" else cash_in_usd
-                elif "EFECTIVO VES" in acc_name:
-                    cash_ves_expected += cash_in_orig if t.currency == "VES" else round(cash_in_usd * active_bcv, 2)
-                elif "CASHEA" in acc_name:
+                if ch_type == "EFECTIVO_USD":
+                    cash_usd_expected += cash_in_orig
+                elif ch_type == "EFECTIVO_VES":
+                    cash_ves_expected += cash_in_orig
+                elif ch_type == "CASHEA":
                     cashea_usd += cash_in_usd
-                elif "ZELLE" in acc_name or "PANAMÁ" in acc_name or "PANAMA" in acc_name:
+                elif ch_type == "ZELLE":
                     zelle_usd += cash_in_usd
-                elif "USDT" in acc_name or "BINANCE" in acc_name or t.currency == "USDT":
+                elif ch_type == "BINANCE":
                     usdt_usd += cash_in_usd
-                elif t.pos_terminal:
-                    p = t.pos_terminal.upper()
-                    if "BANESCO" in p:
+                elif ch_type == "POS":
+                    if pos_bank_key == "Banesco":
                         pos_banesco += cash_in_usd
-                    elif "BANCARIBE" in p:
+                    elif pos_bank_key == "Bancaribe":
                         pos_bancaribe += cash_in_usd
-                    elif "VENEZUELA" in p or "BDV" in p:
+                    elif pos_bank_key == "BDV":
                         pos_bdv += cash_in_usd
-                    elif "BNC" in p:
+                    elif pos_bank_key == "BNC":
                         pos_bnc += cash_in_usd
                     else:
                         pos_banesco += cash_in_usd
-                elif "BANCO" in acc_name:
+                elif ch_type == "PAGO_MOVIL":
                     pago_movil_usd += cash_in_usd
 
                 # Vincular dinámicamente al desglose de cuentas activas

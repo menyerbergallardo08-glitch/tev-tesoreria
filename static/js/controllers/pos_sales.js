@@ -167,6 +167,12 @@ window.TEVPosSales = {
             }
           }
 
+          // Evitar que pos_terminal residual de una venta POS previa contamine pagos de transferencia o abonos de crédito
+          if (this.paymentMethod !== 'POS' || this.liveSaleForm.is_credit) {
+            this.liveSaleForm.pos_terminal = '';
+            this.liveSaleForm.pos_lot_number = '';
+          }
+
           // Asegurar cuenta de destino para la forma de pago seleccionada
           if (!this.liveSaleForm.is_credit && !this.liveSaleForm.account_id) {
             this.setPaymentMethod(this.paymentMethod || 'EFECTIVO_USD');
@@ -275,10 +281,13 @@ window.TEVPosSales = {
               this.liveSaleForm.seller_code = '';
               this.liveSaleForm.seller_name = '';
               this.liveSaleForm.reference_number = '';
+              this.liveSaleForm.pos_terminal = '';
               this.liveSaleForm.pos_lot_number = '';
               this.liveSaleForm.original_sale_date = '';
               this.liveSaleForm.description = '';
+              this.liveSaleForm.is_credit = false;
               this.liveSaleForm.initial_downpayment_amount = 0;
+              this.liveSaleForm.initial_downpayment_account_id = '';
               this.liveSaleForm.tax_retention_amount = 0;
               this.liveSaleForm.tax_retention_proof = '';
               this.hasRetention = false;

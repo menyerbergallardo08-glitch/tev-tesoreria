@@ -224,10 +224,16 @@ def create_sale_transaction(db: Session, user: User, data, ip_address: str = "")
         target_acc_id = first_acc.id if first_acc else 1
 
     # 2. Bloqueo Pesimista en Cuenta Receptora (si aplica)
+    primary_acc = None
     if target_acc_id:
         primary_acc = db.query(TreasuryAccount).filter(TreasuryAccount.id == target_acc_id).with_for_update().first()
         if not primary_acc or not primary_acc.is_active:
             raise HTTPException(status_code=400, detail="La cuenta seleccionada no existe o está inactiva.")
+
+    req_pm = (getattr(data, 'payment_method', '') or '').upper()
+    is_pos_tx = (req_pm == 'POS') and not (data.is_credit and abono_acc_id)
+    clean_pos_terminal = (data.pos_terminal or '').strip() if (is_pos_tx and data.pos_terminal) else None
+    clean_pos_lot = (data.pos_lot_number or '').strip() if (is_pos_tx and data.pos_lot_number) else None
 
     # 3. Lógica Contable de Venta a Crédito vs Contado
     ret_amount = float(getattr(data, 'tax_retention_amount', 0.0) or 0.0)
@@ -277,16 +283,28 @@ def create_sale_transaction(db: Session, user: User, data, ip_address: str = "")
         
         pending_balance = round(amount_total - abono_val, 2)
         credit_status = 'PAGADO' if pending_balance <= 0.01 else ('PARCIALMENTE_PAGADO' if abono_val > 0 else 'PENDIENTE')
-        
+
+        acc_curr_credit = (primary_acc.currency or currency).upper() if primary_acc else currency
+        if abono_val > 0 and acc_curr_credit == 'VES':
+            from core.bcv import resolve_effective_bcv_rate
+            live_r = float((resolve_effective_bcv_rate(db) or {}).get('rate') or 881.8769)
+            credit_rate = rate if rate > 1.0 else live_r
+            abono_orig = round(abono_val * credit_rate, 2)
+            credit_curr = 'VES'
+        else:
+            credit_rate = 1.0
+            abono_orig = abono_val if abono_val > 0 else 0.0
+            credit_curr = acc_curr_credit if abono_val > 0 else currency
+
         tx = Transaction(
             branch_id=user.branch_id,
             date=sale_date,
             movement_type='INGRESO',
             subtype='VENTA_DIARIA',
             account_id=target_acc_id,
-            amount_original=abono_val if abono_val > 0 else 0.0,
-            currency=currency,
-            exchange_rate=rate,
+            amount_original=abono_orig,
+            currency=credit_curr,
+            exchange_rate=credit_rate,
             amount_usd=abono_val if abono_val > 0 else 0.0, # Impacto de caja real de hoy
             doc_type=data.doc_type,
             doc_number=data.doc_number.strip() if data.doc_number else None,
@@ -299,8 +317,8 @@ def create_sale_transaction(db: Session, user: User, data, ip_address: str = "")
             credit_original_amount_usd=amount_total,
             credit_balance_pending_usd=pending_balance,
             reference_number=data.reference_number,
-            pos_terminal=data.pos_terminal,
-            pos_lot_number=data.pos_lot_number,
+            pos_terminal=clean_pos_terminal,
+            pos_lot_number=clean_pos_lot,
             tax_retention_amount=ret_amount,
             tax_retention_proof=ret_proof,
             description=f"Venta a Crédito Total: ${amount_total:.2f} | Abono Inicial: ${abono_val:.2f} | Saldo CxC: ${pending_balance:.2f}. {data.description or ''}".strip(),
@@ -332,8 +350,8 @@ def create_sale_transaction(db: Session, user: User, data, ip_address: str = "")
             credit_original_amount_usd=amount_total,
             credit_balance_pending_usd=0.0,
             reference_number=data.reference_number,
-            pos_terminal=data.pos_terminal,
-            pos_lot_number=data.pos_lot_number,
+            pos_terminal=clean_pos_terminal,
+            pos_lot_number=clean_pos_lot,
             tax_retention_amount=ret_amount,
             tax_retention_proof=ret_proof,
             description=f"Venta compensada con Nota de Crédito #{data.reference_number or ''}. {data.description or ''}".strip() if is_nc else (data.description or f"Venta de Contado {data.doc_type} #{data.doc_number or ''}".strip()),

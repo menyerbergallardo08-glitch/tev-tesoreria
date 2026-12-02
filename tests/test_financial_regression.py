@@ -293,5 +293,41 @@ def test_cashier_inflow_isolation_and_seniat_retentions():
     assert ac["total_retentions_iva_usd"] == 11880.01
 
 
+def test_credit_downpayment_never_inherits_stale_pos_terminal():
+    """Verifica que una venta a crédito con abono inicial en banco nunca herede pos_terminal residual."""
+    res_login = client.post("/api/auth/login", json={"username": "master", "password": "master2026*"})
+    assert res_login.status_code == 200
+    headers = {"Authorization": f"Bearer {res_login.json()['access_token']}"}
+
+    db = SessionLocal()
+    try:
+        acc_banesco = db.query(TreasuryAccount).filter(TreasuryAccount.name.ilike("%Banesco Banco Universal%")).first()
+        acc_banesco_id = acc_banesco.id
+    finally:
+        db.close()
+
+    res = client.post("/api/sales/live", json={
+        "date": "2026-12-29",
+        "doc_type": "FACTURA_FISCAL",
+        "doc_number": "FACT-STALE-POS-1",
+        "client_name": "CLIENTE PRUEBA",
+        "is_credit": True,
+        "amount_original": 440.26,
+        "currency": "USD",
+        "initial_downpayment_amount": 394.72,
+        "initial_downpayment_account_id": acc_banesco_id,
+        "payment_method": "POS",
+        "pos_terminal": "POS Bancaribe",
+        "seller_code": "25"
+    }, headers=headers)
+    assert res.status_code == 200
+    lm = client.get("/api/sales/live-monitor?date=2026-12-29", headers=headers).json()
+    cc = client.get("/api/cash-close/summary?date=2026-12-29", headers=headers).json()
+    assert lm["live_funds_expected"]["pos_total"] == 0.0
+    assert lm["live_funds_expected"]["pago_movil_usd"] == 394.72
+    assert cc["collections_summary"]["pos_total_usd"] == 0.0
+    assert cc["collections_summary"]["bank_transfers_usd"] == 394.72
+
+
 if __name__ == "__main__":
     run_financial_regressions()
