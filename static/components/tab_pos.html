@@ -225,10 +225,10 @@
               </div>
 
               <div>
-                <label class="block text-xs font-bold text-gray-700 mb-1">Tasa Bs/USD (Solo esta venta):</label>
-                <input type="text" inputmode="decimal" x-model="liveSaleForm.exchange_rate" @input="saveSaleDraft()" :placeholder="formatNumber(bcvRate) + ' (BCV hoy)'"
+                <label class="block text-xs font-bold text-gray-700 mb-1">Tasa de Cambio (Bs/USD):</label>
+                <input type="text" inputmode="decimal" x-model="liveSaleForm.exchange_rate" @input="saveSaleDraft()" :placeholder="formatNumber(bcvRate)"
                        class="w-full input-large border border-teal-300 font-black text-lg text-teal-900 bg-white">
-                <p class="text-[10px] text-gray-500 mt-0.5">Opcional (si es de otro día). No altera la tasa general.</p>
+                <p class="text-[10px] text-gray-500 mt-0.5">Opcional. Por defecto aplica BCV vigente.</p>
               </div>
 
               <div>
