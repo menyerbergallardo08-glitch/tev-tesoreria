@@ -113,6 +113,7 @@ window.TEVState = {
           date: '',
           invoice_date: '',
           beneficiary: '',
+          doc_type: 'FACTURA_FISCAL',
           doc_number: '',
           reference_number: '',
           description: '',

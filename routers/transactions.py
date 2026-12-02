@@ -555,8 +555,8 @@ def update_transaction(
     update_data = data.model_dump(exclude_unset=True)
     edit_reason = (update_data.pop('edit_reason', None) or "").strip()
 
-    # Si es cajera o si se tocan campos financieros/fechas, se exige motivo obligatorio
-    financial_fields = {'date', 'invoice_date', 'amount_original', 'amount_usd', 'exchange_rate', 'currency', 'account_id', 'category_id'}
+    # Si es cajera o si se tocan campos financieros/fechas/documentos fiscales, se exige motivo obligatorio
+    financial_fields = {'date', 'invoice_date', 'amount_original', 'amount_usd', 'exchange_rate', 'currency', 'account_id', 'category_id', 'doc_type', 'doc_number'}
     touches_financial = any(f in update_data for f in financial_fields)
 
     if touches_financial and not edit_reason:
@@ -583,6 +583,7 @@ def update_transaction(
         'beneficiary': tx.beneficiary,
         'client_name': tx.client_name,
         'reference_number': tx.reference_number,
+        'doc_type': tx.doc_type,
         'doc_number': tx.doc_number,
         'description': tx.description
     }
@@ -645,7 +646,9 @@ def update_transaction(
             "amount_original": tx.amount_original,
             "amount_usd": tx.amount_usd,
             "currency": tx.currency,
-            "account_id": tx.account_id
+            "account_id": tx.account_id,
+            "doc_type": tx.doc_type,
+            "doc_number": tx.doc_number
         }
     }
 

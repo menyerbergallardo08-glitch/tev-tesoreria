@@ -329,5 +329,54 @@ def test_credit_downpayment_never_inherits_stale_pos_terminal():
     assert cc["collections_summary"]["bank_transfers_usd"] == 394.72
 
 
+def test_edit_doc_type_requires_reason_and_logs_kpi_audit():
+    """Verifica que cambiar Tipo/N° de Documento exige justificación obligatoria y deja traza en KPIs & Auditoría."""
+    res_login = client.post("/api/auth/login", json={"username": "master", "password": "master2026*"})
+    assert res_login.status_code == 200
+    headers = {"Authorization": f"Bearer {res_login.json()['access_token']}"}
+
+    db = SessionLocal()
+    try:
+        acc_id = db.query(TreasuryAccount).filter(TreasuryAccount.is_active == True).first().id
+    finally:
+        db.close()
+
+    res_sale = client.post("/api/sales/live", json={
+        "date": "2026-12-30",
+        "doc_type": "NOTA_ENTREGA",
+        "doc_number": "NE-ERR-99",
+        "client_name": "CLIENTE CORRECCION",
+        "is_credit": False,
+        "amount_original": 120.0,
+        "currency": "USD",
+        "account_id": acc_id,
+        "payment_method": "EFECTIVO_USD",
+        "seller_code": "25"
+    }, headers=headers)
+    assert res_sale.status_code == 200
+    tx_id = res_sale.json()["id"]
+
+    # Sin motivo debe rechazar con 400
+    res_no_reason = client.patch(f"/api/transactions/{tx_id}", json={
+        "doc_type": "FACTURA_FISCAL",
+        "doc_number": "FACT-5900"
+    }, headers=headers)
+    assert res_no_reason.status_code == 400
+
+    # Con motivo obligatorio debe actualizar y aparecer en KPIs & Auditoría
+    res_ok = client.patch(f"/api/transactions/{tx_id}", json={
+        "doc_type": "FACTURA_FISCAL",
+        "doc_number": "FACT-5900",
+        "edit_reason": "Cajera registró Nota de Entrega por error en lugar de Factura Fiscal"
+    }, headers=headers)
+    assert res_ok.status_code == 200
+    assert res_ok.json()["transaction"]["doc_type"] == "FACTURA_FISCAL"
+    assert res_ok.json()["transaction"]["doc_number"] == "FACT-5900"
+
+    kpi = client.get("/api/dashboard/director-kpis", headers=headers).json()
+    recent = kpi["operational_corrections_kpi"]["recent_corrections"]
+    assert any(c["entity_id"] == str(tx_id) and "Nota de Entrega" in c["reason"] for c in recent)
+
+
 if __name__ == "__main__":
     run_financial_regressions()

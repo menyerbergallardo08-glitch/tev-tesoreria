@@ -136,11 +136,20 @@
             </select>
           </div>
 
-          <!-- Factura y Referencia Bancaria -->
-          <div class="grid grid-cols-2 gap-3">
+          <!-- Tipo de Documento, Factura y Referencia Bancaria -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-gray-700 mb-1">Tipo de Documento *</label>
+              <select x-model="editingTxForm.doc_type" class="w-full p-2.5 border border-indigo-300 rounded-xl bg-white text-xs font-bold">
+                <option value="FACTURA_FISCAL">Factura Fiscal</option>
+                <option value="NOTA_ENTREGA">Nota de Entrega</option>
+                <option value="NOTA_CREDITO">Nota de Crédito</option>
+                <option value="DEVOLUCION">Devolución</option>
+              </select>
+            </div>
             <div>
               <label class="block text-xs font-bold text-gray-700 mb-1">N° de Factura / Nota</label>
-              <input type="text" x-model="editingTxForm.doc_number" placeholder="Ej: 004921"
+              <input type="text" x-model="editingTxForm.doc_number" placeholder="Ej: FACT 5766"
                      class="w-full p-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 text-xs font-mono">
             </div>
             <div>
@@ -149,6 +158,9 @@
                      class="w-full p-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 text-xs font-mono font-bold">
             </div>
           </div>
+          <p class="text-[10px] text-amber-800 bg-amber-50/70 border border-amber-200 rounded-xl px-3 py-1.5 font-semibold">
+            ⚠️ Nota de Auditoría: Si cambia el <strong>Tipo o N° de Documento</strong> (ej. Nota de Entrega por Factura Fiscal), debe justificar obligatoriamente el error abajo; la traza completa quedará registrada en <strong>KPIs &amp; Auditoría</strong>.
+          </p>
 
           <!-- Descripción -->
           <div>

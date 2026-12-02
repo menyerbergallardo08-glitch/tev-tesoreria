@@ -264,6 +264,7 @@ def get_live_monitor(
                 "is_credit": t.is_credit,
                 "movement_type": t.movement_type,
                 "subtype": t.subtype,
+                "account_id": t.account_id,
                 "account_name": t.account.name if t.account else "CxC",
                 "amount_original": round(t.amount_original, 2),
                 "currency": t.currency,
