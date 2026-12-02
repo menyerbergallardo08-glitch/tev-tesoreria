@@ -534,9 +534,33 @@
               <div x-show="isMultiPaymentExpense && form.movement_type === 'EGRESO'" class="space-y-3 pt-1">
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white p-3.5 rounded-xl border border-teal-200">
                   <div>
-                    <label class="block text-xs font-black text-teal-950 mb-1">💵 Monto Global a Pagar ($ USD):</label>
-                    <input type="text" inputmode="decimal" x-model="multiPaymentTotalUsd" placeholder="0.00"
-                           class="w-full p-2.5 border border-teal-300 rounded-xl font-black text-lg text-teal-950 bg-teal-50/40">
+                    <div class="flex items-center justify-between gap-1 mb-1">
+                      <label class="text-xs font-black text-teal-950" x-text="multiPaymentCurrency === 'VES' ? '🇻🇪 Monto Global (Bs.):' : '💵 Monto Global ($ USD):'"></label>
+                      <div class="inline-flex rounded-lg border border-teal-300 overflow-hidden bg-teal-50 text-[10px] font-black">
+                        <button type="button" @click="setMultiPaymentCurrency('USD')"
+                                :class="multiPaymentCurrency !== 'VES' ? 'bg-teal-700 text-white' : 'text-teal-900 hover:bg-teal-100'"
+                                class="px-2 py-0.5 cursor-pointer transition">$ USD</button>
+                        <button type="button" @click="setMultiPaymentCurrency('VES')"
+                                :class="multiPaymentCurrency === 'VES' ? 'bg-teal-700 text-white' : 'text-teal-900 hover:bg-teal-100'"
+                                class="px-2 py-0.5 cursor-pointer transition">Bs. VES</button>
+                      </div>
+                    </div>
+                    <template x-if="multiPaymentCurrency !== 'VES'">
+                      <input type="text" inputmode="decimal" x-model="multiPaymentTotalUsd" placeholder="0.00"
+                             class="w-full p-2.5 border border-teal-300 rounded-xl font-black text-lg text-teal-950 bg-teal-50/40">
+                    </template>
+                    <template x-if="multiPaymentCurrency === 'VES'">
+                      <div class="space-y-1.5">
+                        <div class="grid grid-cols-3 gap-1.5">
+                          <input type="text" inputmode="decimal" x-model="multiPaymentTotalVes" @input="recalcMultiPaymentFromVes()" placeholder="Bs. 0.00"
+                                 class="col-span-2 p-2 border border-teal-300 rounded-xl font-black text-sm text-teal-950 bg-teal-50/40">
+                          <input type="text" inputmode="decimal" x-model="multiPaymentRate" @input="recalcMultiPaymentFromVes()" placeholder="Tasa"
+                                 title="Tasa Bs/USD para convertir el monto global"
+                                 class="p-2 border border-teal-200 rounded-xl font-bold text-xs text-teal-900 bg-white text-center">
+                        </div>
+                        <p class="text-[11px] font-black text-teal-800" x-text="'Equivalente Global: $ ' + formatNumber(parseAmount(multiPaymentTotalUsd) || 0) + ' USD'"></p>
+                      </div>
+                    </template>
                   </div>
                   <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-center flex flex-col justify-center">
                     <span class="text-[10px] font-bold text-emerald-800 uppercase">Cubierto en Tramos</span>

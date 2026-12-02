@@ -338,6 +338,29 @@ window.TEVExpenses = {
           return Math.round((target - this.getMultiPaymentCoveredUsd()) * 100) / 100;
         },
 
+        setMultiPaymentCurrency(curr) {
+          this.multiPaymentCurrency = curr;
+          if (!this.parseAmount(this.multiPaymentRate)) {
+            this.multiPaymentRate = this.parseAmount(this.form.exchange_rate) || this.bcvRate || 1.0;
+          }
+          if (curr === 'VES') {
+            const usd = this.parseAmount(this.multiPaymentTotalUsd);
+            const rate = this.parseAmount(this.multiPaymentRate) || this.bcvRate || 1.0;
+            if (!this.parseAmount(this.multiPaymentTotalVes) && usd > 0 && rate > 0) {
+              this.multiPaymentTotalVes = (Math.round(usd * rate * 100) / 100).toFixed(2);
+            } else {
+              this.recalcMultiPaymentFromVes();
+            }
+          }
+        },
+
+        recalcMultiPaymentFromVes() {
+          if (this.multiPaymentCurrency !== 'VES') return;
+          const ves = this.parseAmount(this.multiPaymentTotalVes);
+          const rate = this.parseAmount(this.multiPaymentRate) || this.bcvRate || 1.0;
+          this.multiPaymentTotalUsd = rate > 0 ? (Math.round((ves / rate) * 100) / 100) : 0;
+        },
+
         async executeBatchExpense() {
           if (this.isSubmittingMovement) return;
           const totalUsd = this.parseAmount(this.multiPaymentTotalUsd);
@@ -423,6 +446,8 @@ window.TEVExpenses = {
             this.showToast('success', '¡Pagos Múltiples Registrados!', `Se registraron ${data.count} tramos por un total de $${this.formatNumber(data.total_usd)}.`);
             this.isMultiPaymentExpense = false;
             this.multiPaymentTotalUsd = '';
+            this.multiPaymentTotalVes = '';
+            this.multiPaymentCurrency = 'USD';
             this.expensePayments = [];
             this.form.amount_original = '';
             this.form.amount_usd = 0;

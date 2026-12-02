@@ -70,7 +70,10 @@ window.TEVState = {
 
         expenseLastAmountSource: 'original',
         isMultiPaymentExpense: false,
+        multiPaymentCurrency: 'USD',
         multiPaymentTotalUsd: '',
+        multiPaymentTotalVes: '',
+        multiPaymentRate: '',
         expensePayments: [],
 
         cashFlowData: {
