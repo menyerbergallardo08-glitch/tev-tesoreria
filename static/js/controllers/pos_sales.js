@@ -124,6 +124,13 @@ window.TEVPosSales = {
           };
         },
 
+        getLiveSaleEffectiveRate() {
+          const custom = parseFloat(String(this.liveSaleForm?.exchange_rate || '').replace(',', '.'));
+          if (!isNaN(custom) && custom > 1) return custom;
+          const bcv = parseFloat(this.bcvRate);
+          return (!isNaN(bcv) && bcv > 100) ? bcv : 881.88;
+        },
+
         async submitLiveSale() {
           if (this.isSubmittingSale) return;
           this.isSubmittingSale = true;
@@ -136,8 +143,8 @@ window.TEVPosSales = {
           }
           this.liveSaleForm.amount_original = amt;
 
-          // Conversión monetaria explícita antes de enviar
-          const bcv = (parseFloat(this.bcvRate) && parseFloat(this.bcvRate) > 100) ? parseFloat(this.bcvRate) : 881.88;
+          // Conversión monetaria explícita antes de enviar (respeta tasa puntual sin tocar bcvRate global)
+          const bcv = this.getLiveSaleEffectiveRate();
           if (this.liveSaleForm.currency === 'VES') {
             this.liveSaleForm.amount_usd = parseFloat((amt / bcv).toFixed(2));
             this.liveSaleForm.exchange_rate = bcv;
@@ -278,6 +285,7 @@ window.TEVPosSales = {
               this.liveSaleForm.doc_number = '';
               this.liveSaleForm.client_name = '';
               this.liveSaleForm.amount_original = '';
+              this.liveSaleForm.exchange_rate = '';
               this.liveSaleForm.seller_code = '';
               this.liveSaleForm.seller_name = '';
               this.liveSaleForm.reference_number = '';

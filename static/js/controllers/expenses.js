@@ -749,6 +749,7 @@ window.TEVExpenses = {
             description: baseDesc,
             amount_original: item.amount_original || '',
             currency: item.currency || 'USD',
+            exchange_rate: item.exchange_rate && item.exchange_rate > 1 ? item.exchange_rate : '',
             account_id: item.account_id || '',
             category_id: item.category_id || '',
             edit_reason: ''
@@ -822,6 +823,7 @@ window.TEVExpenses = {
               description: finalDesc,
               amount_original: parseFloat(this.editingTxForm.amount_original) || this.editingTx.amount_original,
               currency: this.editingTxForm.currency || this.editingTx.currency,
+              exchange_rate: parseFloat(String(this.editingTxForm.exchange_rate || '').replace(',', '.')) || undefined,
               account_id: parseInt(this.editingTxForm.account_id) || this.editingTx.account_id,
               category_id: this.editingTxForm.category_id ? parseInt(this.editingTxForm.category_id) : this.editingTx.category_id,
               edit_reason: this.editingTxForm.edit_reason.trim()

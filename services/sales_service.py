@@ -153,7 +153,7 @@ def create_sale_transaction(db: Session, user: User, data, ip_address: str = "")
         from core.bcv import resolve_effective_bcv_rate
         bcv_dict = resolve_effective_bcv_rate(db)
         live_rate = float(bcv_dict.get('rate') or 881.8769)
-        if rate <= 1.0 or abs(rate - live_rate) > 20.0:
+        if rate <= 1.0:
             rate = live_rate
 
     raw_usd = getattr(data, 'amount_usd', None)
