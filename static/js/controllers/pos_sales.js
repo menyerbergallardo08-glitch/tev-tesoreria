@@ -260,13 +260,19 @@ window.TEVPosSales = {
           }
 
           try {
+            const payload = {
+              ...this.liveSaleForm,
+              account_id: this.liveSaleForm.account_id ? parseInt(this.liveSaleForm.account_id, 10) : null,
+              initial_downpayment_account_id: this.liveSaleForm.initial_downpayment_account_id ? parseInt(this.liveSaleForm.initial_downpayment_account_id, 10) : null,
+              exchange_rate: bcv
+            };
             const res = await fetch('/api/sales/live', {
               method: 'POST',
               headers: {
                 'Authorization': 'Bearer ' + token,
                 'Content-Type': 'application/json'
               },
-              body: JSON.stringify(this.liveSaleForm)
+              body: JSON.stringify(payload)
             });
 
             let d = null;
@@ -295,7 +301,7 @@ window.TEVPosSales = {
               this.liveSaleForm.description = '';
               this.liveSaleForm.is_credit = false;
               this.liveSaleForm.initial_downpayment_amount = 0;
-              this.liveSaleForm.initial_downpayment_account_id = '';
+              this.liveSaleForm.initial_downpayment_account_id = null;
               this.liveSaleForm.tax_retention_amount = 0;
               this.liveSaleForm.tax_retention_proof = '';
               this.hasRetention = false;
@@ -305,7 +311,10 @@ window.TEVPosSales = {
                 console.warn('[TEV] Advertencia en refresco post-venta:', refreshErr);
               }
             } else {
-              this.showToast('error', 'No se pudo registrar', (d && d.detail) ? d.detail : 'Ocurrió un error en la validación.');
+              const errMsg = Array.isArray(d?.detail)
+                ? d.detail.map(e => `${(e.loc || []).slice(-1)[0] || 'campo'}: ${e.msg}`).join(' | ')
+                : ((d && d.detail) ? String(d.detail) : 'Ocurrió un error en la validación.');
+              this.showToast('error', 'No se pudo registrar', errMsg);
             }
           } catch (e) {
             this.showToast('error', 'Error al procesar', e.message || 'Verifique la conexión con el servidor.');

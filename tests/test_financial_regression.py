@@ -378,5 +378,29 @@ def test_edit_doc_type_requires_reason_and_logs_kpi_audit():
     assert any(c["entity_id"] == str(tx_id) and "Nota de Entrega" in c["reason"] for c in recent)
 
 
+def test_nota_credito_with_empty_downpayment_account_id():
+    """Verifica que enviar cadenas vacías en campos opcionales (ej. initial_downpayment_account_id='') no dé 422."""
+    res_login = client.post("/api/auth/login", json={"username": "master", "password": "master2026*"})
+    assert res_login.status_code == 200
+    headers = {"Authorization": f"Bearer {res_login.json()['access_token']}"}
+
+    res = client.post("/api/sales/live", json={
+        "date": "2026-12-02",
+        "doc_type": "NOTA_ENTREGA",
+        "doc_number": "NE-103652-TEST",
+        "client_name": "IVANBROSKI GALICIA",
+        "is_credit": False,
+        "amount_original": 30246.32,
+        "currency": "VES",
+        "exchange_rate": 930.0,
+        "payment_method": "NOTA_CREDITO",
+        "reference_number": "NC 91436",
+        "initial_downpayment_account_id": "",
+        "initial_downpayment_amount": 0,
+        "seller_code": "23"
+    }, headers=headers)
+    assert res.status_code == 200
+
+
 if __name__ == "__main__":
     run_financial_regressions()

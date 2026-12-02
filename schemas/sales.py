@@ -1,6 +1,6 @@
 import datetime
-from pydantic import BaseModel, Field
-from typing import Optional
+from pydantic import BaseModel, Field, field_validator
+from typing import Optional, Any
 
 class SaleCreate(BaseModel):
     date: Optional[str] = Field(default_factory=lambda: datetime.date.today().isoformat())
@@ -31,6 +31,20 @@ class SaleCreate(BaseModel):
     invoice_date: Optional[str] = None
     seller_code: Optional[str] = None
     seller_name: Optional[str] = None
+
+    @field_validator("account_id", "abono_account_id", "initial_downpayment_account_id", mode="before")
+    @classmethod
+    def _empty_int_to_none(cls, v: Any) -> Optional[int]:
+        if v in ("", None):
+            return None
+        return int(v)
+
+    @field_validator("exchange_rate", "amount_usd", "amount_original", "amount_ves", "abono_usd", "tax_retention_amount", "initial_downpayment_amount", mode="before")
+    @classmethod
+    def _empty_float_to_none(cls, v: Any) -> Optional[float]:
+        if v in ("", None):
+            return None
+        return float(v)
 
 class SaleVoidRequest(BaseModel):
     transaction_id: int
