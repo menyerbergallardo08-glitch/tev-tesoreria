@@ -145,6 +145,8 @@ def get_cash_close_summary(
 
             if t.subtype in ["COBRO_CXC", "ABONO_CXC"] and channel_type != "RETENCION_SENIAT":
                 cxc_recibidas_hoy_usd += cash_in_usd
+            elif t.subtype == "COBRO_MIXTO_VENTA":
+                ventas_cobradas_hoy_usd += cash_in_usd
             elif t.subtype == "RETENCION_CLIENTE_CXC" or channel_type == "RETENCION_SENIAT":
                 pass
             elif t.subtype == "VENTA_DIARIA" or t.doc_type in ["FACTURA_FISCAL", "NOTA_ENTREGA", "FACTURA"]:
@@ -156,8 +158,8 @@ def get_cash_close_summary(
                     if cash_in_usd > 0:
                         ventas_cobradas_hoy_usd += cash_in_usd
                 else:
-                    # Venta de contado (si tuvo retención al momento de facturar, venta comercial = total factura y cobranza = neto recibido)
-                    sale_val_cont = t.credit_original_amount_usd if ((t.tax_retention_amount or 0) > 0 and t.credit_original_amount_usd and t.credit_original_amount_usd > 0) else t.amount_usd
+                    # Venta de contado (si tuvo retención o cobro mixto, venta comercial = total factura y cobranza = neto recibido)
+                    sale_val_cont = t.credit_original_amount_usd if (t.credit_original_amount_usd and t.credit_original_amount_usd > (t.amount_usd or 0)) else t.amount_usd
                     ventas_contado_usd += sale_val_cont
                     ventas_cobradas_hoy_usd += cash_in_usd
 

@@ -33,16 +33,16 @@
   <link rel="stylesheet" href="/static/css/styles.css">
   <!-- Logica y Estado Reactivo Alpine.js Desacoplado -->
     <!-- Modulos de Arquitectura Desacoplada (<600 lineas cada uno) -->
-  <script src="/static/js/state.js?v=2.6.18"></script>
-  <script src="/static/js/controllers/auth_core.js?v=2.6.18"></script>
-  <script src="/static/js/controllers/users_audit.js?v=2.6.18"></script>
-  <script src="/static/js/controllers/pos_sales.js?v=2.6.18"></script>
-  <script src="/static/js/controllers/cxc_collections.js?v=2.6.18"></script>
-  <script src="/static/js/controllers/cash_close.js?v=2.6.18"></script>
-  <script src="/static/js/controllers/expenses.js?v=2.6.18"></script>
-  <script src="/static/js/controllers/catalog_entities.js?v=2.6.18"></script>
-  <script src="/static/js/controllers/reports.js?v=2.6.18"></script>
-  <script src="/static/js/app_orchestrator.js?v=2.6.18"></script>
+  <script src="/static/js/state.js?v=2.6.19"></script>
+  <script src="/static/js/controllers/auth_core.js?v=2.6.19"></script>
+  <script src="/static/js/controllers/users_audit.js?v=2.6.19"></script>
+  <script src="/static/js/controllers/pos_sales.js?v=2.6.19"></script>
+  <script src="/static/js/controllers/cxc_collections.js?v=2.6.19"></script>
+  <script src="/static/js/controllers/cash_close.js?v=2.6.19"></script>
+  <script src="/static/js/controllers/expenses.js?v=2.6.19"></script>
+  <script src="/static/js/controllers/catalog_entities.js?v=2.6.19"></script>
+  <script src="/static/js/controllers/reports.js?v=2.6.19"></script>
+  <script src="/static/js/app_orchestrator.js?v=2.6.19"></script>
   <style>[x-cloak] { display: none !important; }</style>
 </head>
 <body class="bg-slate-50 text-gray-800 min-h-screen" x-data="app()" x-init="initApp()">
@@ -541,8 +541,15 @@
                        :class="(liveSaleForm.doc_type === 'DEVOLUCION' || liveSaleForm.doc_type === 'NOTA_CREDITO') ? 'text-rose-900' : 'text-gray-800'"
                        x-text="(liveSaleForm.doc_type === 'DEVOLUCION' || liveSaleForm.doc_type === 'NOTA_CREDITO') ? '💸 3. Medio de Reembolso / Modalidad de Devolución:' : '💵 3. Forma de Pago / Canal de Cobro:'">
                 </label>
-                <div class="flex items-center gap-2">
-                  <span class="text-xs font-bold text-teal-900 bg-teal-100/70 px-2.5 py-1 rounded-lg border border-teal-200"
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" @click="toggleMixedSale()"
+                          x-show="liveSaleForm.doc_type !== 'DEVOLUCION' && liveSaleForm.doc_type !== 'NOTA_CREDITO'"
+                          :class="isMixedSale ? 'bg-teal-700 text-white border-teal-700 shadow-sm' : 'bg-white text-teal-900 border-teal-300 hover:bg-teal-50'"
+                          class="text-xs font-black px-3 py-1 rounded-xl border transition cursor-pointer flex items-center gap-1">
+                    <span>🔀</span>
+                    <span x-text="isMixedSale ? '✓ Cobro Mixto Activo' : 'Cobro Mixto (Varias Vías)'"></span>
+                  </button>
+                  <span x-show="!isMixedSale" class="text-xs font-bold text-teal-900 bg-teal-100/70 px-2.5 py-1 rounded-lg border border-teal-200"
                         x-text="'Destino: ' + getSelectedAccountNameForLive()"></span>
                   <template x-if="currentUser?.role === 'directivo' || currentUser?.role === 'administradora'">
                     <button type="button" @click="openNewAccountModal()" class="text-xs font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-300 px-2.5 py-1 rounded-lg shadow-xs flex items-center gap-1 cursor-pointer" title="Crear nueva caja o cuenta receptora">
@@ -552,8 +559,70 @@
                 </div>
               </div>
 
+              <!-- PANEL COBRO MIXTO (VARIAS VÍAS EN UNA SOLA VENTA) -->
+              <div x-show="isMixedSale" class="p-4 bg-white border-2 border-teal-300 rounded-2xl space-y-3">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div class="p-2.5 rounded-xl bg-teal-50 border border-teal-200 text-center">
+                    <span class="block text-[10px] font-bold text-teal-800 uppercase">Neto a Cobrar</span>
+                    <span class="text-base font-black text-teal-950" x-text="'$ ' + formatNumber(getMixedSaleTargetUsd())"></span>
+                  </div>
+                  <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-center">
+                    <span class="block text-[10px] font-bold text-emerald-800 uppercase">Cubierto en Vías</span>
+                    <span class="text-base font-black text-emerald-950" x-text="'$ ' + formatNumber(getMixedSaleCoveredUsd())"></span>
+                  </div>
+                  <div class="p-2.5 rounded-xl border text-center"
+                       :class="Math.abs(getMixedSaleRemainingUsd()) <= 0.10 ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-amber-50 border-amber-300 text-amber-900'">
+                    <span class="block text-[10px] font-bold uppercase" x-text="Math.abs(getMixedSaleRemainingUsd()) <= 0.10 ? '✓ Cuadrado' : 'Restante'"></span>
+                    <span class="text-base font-black" x-text="'$ ' + formatNumber(getMixedSaleRemainingUsd())"></span>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 bg-teal-50/70 px-3 py-2 rounded-xl border border-teal-200">
+                  <span class="text-xs font-black text-teal-950">Vías de pago (<span x-text="mixedSalePayments.length"></span>):</span>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" @click="setMixedSaleLegsCount(2)" class="px-2.5 py-1 rounded-lg border text-[11px] font-black bg-white hover:bg-teal-100 border-teal-300 cursor-pointer">2 vías</button>
+                    <button type="button" @click="setMixedSaleLegsCount(3)" class="px-2.5 py-1 rounded-lg border text-[11px] font-black bg-white hover:bg-teal-100 border-teal-300 cursor-pointer">3 vías</button>
+                    <button type="button" @click="addMixedSaleLeg()" class="px-2.5 py-1 rounded-lg border text-[11px] font-black bg-teal-700 text-white border-teal-700 cursor-pointer">+ Agregar vía</button>
+                  </div>
+                </div>
+
+                <div class="space-y-2.5">
+                  <template x-for="(leg, idx) in mixedSalePayments" :key="idx">
+                    <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                      <div class="sm:col-span-4">
+                        <label class="block text-[10px] font-bold text-gray-700 mb-0.5" x-text="'Cuenta / Vía #' + (idx + 1) + ':'"></label>
+                        <select x-model.number="leg.account_id" class="w-full p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white">
+                          <template x-for="acc in getMixedPayableAccounts()" :key="acc.id">
+                            <option :value="acc.id" x-text="acc.name + ' (' + acc.currency + ')'"></option>
+                          </template>
+                        </select>
+                      </div>
+                      <div class="sm:col-span-3">
+                        <label class="block text-[10px] font-bold text-gray-700 mb-0.5">Monto recibido:</label>
+                        <input type="text" inputmode="decimal" x-model="leg.amount_original" placeholder="0.00"
+                               class="w-full p-2 border border-teal-300 rounded-lg text-xs font-black bg-white">
+                      </div>
+                      <div class="sm:col-span-2" x-show="(accounts.find(a => a.id === parseInt(leg.account_id))?.currency) === 'VES'">
+                        <label class="block text-[10px] font-bold text-gray-700 mb-0.5">Tasa Bs:</label>
+                        <input type="text" inputmode="decimal" x-model="leg.exchange_rate" :placeholder="getLiveSaleEffectiveRate()"
+                               class="w-full p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white">
+                      </div>
+                      <div class="sm:col-span-2">
+                        <label class="block text-[10px] font-bold text-gray-700 mb-0.5">Ref / Lote:</label>
+                        <input type="text" x-model="leg.reference_number" placeholder="Opcional"
+                               class="w-full p-2 border border-gray-300 rounded-lg text-xs bg-white">
+                      </div>
+                      <div class="sm:col-span-1 flex items-center gap-1 justify-end">
+                        <button type="button" @click="fillMixedSaleRemaining(idx)" class="px-2 py-2 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg text-[10px] font-black cursor-pointer" title="Completar saldo restante">⚡</button>
+                        <button type="button" x-show="mixedSalePayments.length > 2" @click="removeMixedSaleLeg(idx)" class="px-2 py-2 bg-rose-100 hover:bg-rose-200 text-rose-800 rounded-lg text-[10px] font-black cursor-pointer" title="Quitar vía">✕</button>
+                      </div>
+                    </div>
+                  </template>
+                </div>
+              </div>
+
               <!-- 8 Grandes Tarjetas de Método de Cobro -->
-              <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
+              <div x-show="!isMixedSale" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
                 
                 <!-- 1. Efectivo USD -->
                 <button type="button" @click="setPaymentMethod('EFECTIVO_USD')"

@@ -107,6 +107,8 @@ window.TEVState = {
         digitalChannel: 'CASHEA',
         hasRetention: false,
         hasCasheaDownpayment: false,
+        isMixedSale: false,
+        mixedSalePayments: [],
         isSubmittingSale: false,
         isSubmittingMovement: false,
         loadingBcv: false,
@@ -156,6 +158,7 @@ window.TEVState = {
         },
 
         setPaymentMethod(method) {
+          this.isMixedSale = false;
           this.paymentMethod = method;
           if (method === 'EFECTIVO_USD') {
             const acc = this.accounts.find(a => a.name.includes('Efectivo USD') && a.currency === 'USD') || this.accounts.find(a => a.currency === 'USD');

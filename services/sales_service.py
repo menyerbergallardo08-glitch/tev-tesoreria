@@ -326,8 +326,123 @@ def create_sale_transaction(db: Session, user: User, data, ip_address: str = "")
             created_by_id=user.id
         )
     else:
-        # Venta de Contado
+        # Venta de Contado (Simple o Cobro Mixto)
         is_nc = (getattr(data, 'payment_method', '') == 'NOTA_CREDITO')
+        is_mixed_sale = bool(getattr(data, 'is_mixed', False)) and bool(getattr(data, 'payments', None)) and not is_nc
+
+        if is_mixed_sale:
+            legs = data.payments or []
+            if len(legs) < 2:
+                raise HTTPException(status_code=400, detail="El cobro mixto requiere al menos 2 vías de pago.")
+
+            # Calcular retención en USD si aplica
+            if ret_amount > 0:
+                ret_usd = round(min(ret_amount, amount_original_val) / rate, 2) if currency == 'VES' else round(min(ret_amount, amount_total), 2)
+            else:
+                ret_usd = 0.0
+            expected_net_usd = round(max(0.0, amount_total - ret_usd), 2)
+
+            from core.bcv import resolve_effective_bcv_rate
+            live_r = float((resolve_effective_bcv_rate(db) or {}).get('rate') or 881.8769)
+            eff_rate_fallback = rate if rate > 1.0 else live_r
+
+            parsed_legs = []
+            sum_legs_usd = 0.0
+            for idx, leg in enumerate(legs):
+                leg_acc = db.query(TreasuryAccount).filter(TreasuryAccount.id == leg.account_id).with_for_update().first()
+                if not leg_acc or not leg_acc.is_active:
+                    raise HTTPException(status_code=400, detail=f"La cuenta del tramo #{idx + 1} no existe o está inactiva.")
+                leg_orig = round(float(leg.amount_original or 0.0), 2)
+                if leg_orig <= 0:
+                    raise HTTPException(status_code=400, detail=f"El monto del tramo #{idx + 1} debe ser mayor a cero.")
+                leg_curr = (leg_acc.currency or 'USD').upper()
+                if leg_curr == 'VES':
+                    l_rate = float(leg.exchange_rate or 0.0)
+                    if l_rate <= 1.0:
+                        l_rate = eff_rate_fallback
+                    leg_usd = round(leg_orig / l_rate, 2)
+                else:
+                    l_rate = 1.0
+                    leg_usd = leg_orig
+                sum_legs_usd += leg_usd
+                parsed_legs.append((leg_acc, leg_orig, leg_curr, l_rate, leg_usd, leg))
+
+            if abs(sum_legs_usd - expected_net_usd) > 0.10:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"La suma de las vías de pago (${sum_legs_usd:.2f}) no coincide con el neto a cobrar (${expected_net_usd:.2f})."
+                )
+
+            acc0, orig0, curr0, rate0, usd0, leg0 = parsed_legs[0]
+            tx = Transaction(
+                branch_id=user.branch_id,
+                date=sale_date,
+                movement_type='INGRESO',
+                subtype='VENTA_DIARIA',
+                account_id=acc0.id,
+                amount_original=orig0,
+                currency=curr0,
+                exchange_rate=rate0,
+                amount_usd=usd0,
+                doc_type=data.doc_type,
+                doc_number=data.doc_number.strip() if data.doc_number else None,
+                client_name=data.client_name.strip() if data.client_name else 'Cliente Mostrador',
+                client_rif=data.client_rif.strip() if data.client_rif else None,
+                seller_code=seller_code,
+                seller_name=seller_name,
+                is_credit=False,
+                credit_status='PAGADO',
+                credit_original_amount_usd=amount_total,
+                credit_balance_pending_usd=0.0,
+                reference_number=(leg0.reference_number or data.reference_number or '').strip(),
+                pos_terminal=leg0.pos_terminal if ('POS' in acc0.name.upper() or leg0.pos_terminal) else None,
+                pos_lot_number=leg0.pos_lot_number,
+                tax_retention_amount=ret_usd,
+                tax_retention_proof=ret_proof,
+                description=f"Cobro Mixto 1/{len(parsed_legs)} ({acc0.name}) | {data.doc_type} #{data.doc_number or ''}. {data.description or ''}".strip(),
+                status='REGISTRADO',
+                created_by_id=user.id
+            )
+            db.add(tx)
+            db.flush()
+
+            for k_idx, (acc_k, orig_k, curr_k, rate_k, usd_k, leg_k) in enumerate(parsed_legs[1:], start=2):
+                child_tx = Transaction(
+                    branch_id=user.branch_id,
+                    date=sale_date,
+                    movement_type='INGRESO',
+                    subtype='COBRO_MIXTO_VENTA',
+                    account_id=acc_k.id,
+                    amount_original=orig_k,
+                    currency=curr_k,
+                    exchange_rate=rate_k,
+                    amount_usd=usd_k,
+                    doc_type=data.doc_type,
+                    doc_number=data.doc_number.strip() if data.doc_number else None,
+                    client_name=data.client_name.strip() if data.client_name else 'Cliente Mostrador',
+                    client_rif=data.client_rif.strip() if data.client_rif else None,
+                    parent_transaction_id=tx.id,
+                    seller_code=seller_code,
+                    seller_name=seller_name,
+                    is_credit=False,
+                    credit_status='PAGADO',
+                    credit_original_amount_usd=0.0,
+                    credit_balance_pending_usd=0.0,
+                    reference_number=(leg_k.reference_number or '').strip(),
+                    pos_terminal=leg_k.pos_terminal if ('POS' in acc_k.name.upper() or leg_k.pos_terminal) else None,
+                    pos_lot_number=leg_k.pos_lot_number,
+                    description=f"Cobro Mixto {k_idx}/{len(parsed_legs)} ({acc_k.name}) | {data.doc_type} #{data.doc_number or ''}",
+                    status='REGISTRADO',
+                    created_by_id=user.id
+                )
+                db.add(child_tx)
+
+            db.flush()
+            record_audit(db, user, 'CREATE_SALE_MIXED', 'Transaction', str(tx.id), {'amount_usd': amount_total, 'doc_number': data.doc_number, 'legs': len(parsed_legs)}, ip_address)
+            db.commit()
+            db.refresh(tx)
+            return tx
+
         if is_nc:
             cash_orig = 0.0
             cash_impact = 0.0

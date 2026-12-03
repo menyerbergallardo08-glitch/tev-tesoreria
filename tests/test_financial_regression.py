@@ -447,5 +447,77 @@ def test_contado_ves_invoice_with_seniat_retention_nets_bank_and_converts_retent
     assert abs(ac["total_retentions_iva_usd"] - 83.52) < 0.02
 
 
+def test_mixed_contado_sale_routes_funds_and_commissions_cleanly():
+    """Verifica que una venta de contado con Cobro Mixto ($20 Efectivo USD + Bs 28,029 Banesco)
+    distribuya fondos a cada cuenta, no duplique ventas ni CxC, y liquide comisiones por moneda real."""
+    res_login = client.post("/api/auth/login", json={"username": "master", "password": "master2026*"})
+    assert res_login.status_code == 200
+    headers = {"Authorization": f"Bearer {res_login.json()['access_token']}"}
+
+    db = SessionLocal()
+    try:
+        cash_usd = db.query(TreasuryAccount).filter(TreasuryAccount.currency == "USD", TreasuryAccount.is_active == True).first()
+        banesco_ves = db.query(TreasuryAccount).filter(TreasuryAccount.name.ilike("%Banesco Banco Universal%")).first()
+        assert cash_usd is not None and banesco_ves is not None
+        cash_usd_id = cash_usd.id
+        banesco_ves_id = banesco_ves.id
+    finally:
+        db.close()
+
+    sale_date = "2027-01-02"
+    res = client.post("/api/sales/live", json={
+        "date": sale_date,
+        "doc_type": "FACTURA_FISCAL",
+        "doc_number": "FAC-MIX-001",
+        "client_name": "Cliente Mixto S.A.",
+        "is_credit": False,
+        "amount_original": 50.0,
+        "currency": "USD",
+        "exchange_rate": 934.30,
+        "account_id": cash_usd_id,
+        "payment_method": "EFECTIVO_USD",
+        "seller_code": "25",
+        "is_mixed": True,
+        "payments": [
+            {
+                "account_id": cash_usd_id,
+                "amount_original": 20.0,
+                "exchange_rate": 934.30,
+            },
+            {
+                "account_id": banesco_ves_id,
+                "amount_original": 28029.0,
+                "exchange_rate": 934.30,
+                "reference_number": "881122",
+            },
+        ],
+    }, headers=headers)
+    assert res.status_code == 200, res.text
+
+    lm = client.get(f"/api/sales/live-monitor?date={sale_date}", headers=headers).json()
+    assert abs(lm["sales"]["fac_contado_usd"] - 50.0) < 0.01
+    cash_card = next(c for c in lm["accounts_cards"] if c["id"] == cash_usd_id)
+    banesco_card = next(c for c in lm["accounts_cards"] if c["id"] == banesco_ves_id)
+    assert abs(cash_card["amount_usd"] - 20.0) < 0.01
+    assert abs(banesco_card["amount_original"] - 28029.0) < 0.05
+    assert len(lm["recent_stream"]) == 1
+
+    cc = client.get(f"/api/cash-close/summary?date={sale_date}", headers=headers).json()
+    assert abs(cc["sales_summary"]["ventas_contado_usd"] - 50.0) < 0.01
+    assert abs(cc["collections_summary"]["ventas_cobradas_hoy_usd"] - 50.0) < 0.01
+    assert abs(cc["collections_summary"]["cxc_recibidas_hoy_usd"] - 0.0) < 0.01
+    assert abs(cc["collections_summary"]["cash_usd_in"] - 20.0) < 0.01
+    assert abs(cc["collections_summary"]["bank_transfers_usd_in"] - 30.0) < 0.01
+    assert abs(cc["collections_summary"]["bank_transfers_ves_in"] - 28029.0) < 0.05
+
+    ac = client.get(f"/api/sales/accumulated?filter_mode=dia&date={sale_date}", headers=headers).json()
+    assert abs(ac["fac_contado_usd"] - 50.0) < 0.01
+    assert len(ac["records"]) == 1
+
+    comm = client.get(f"/api/commissions?start_date={sale_date}&end_date={sale_date}", headers=headers).json()
+    assert abs(comm["totals"]["total_ventas_contado_usd"] - 20.0) < 0.01
+    assert abs(comm["totals"]["total_ventas_contado_bs"] - 28029.0) < 0.05
+
+
 if __name__ == "__main__":
     run_financial_regressions()

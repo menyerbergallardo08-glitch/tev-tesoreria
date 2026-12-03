@@ -165,14 +165,16 @@ def get_live_monitor(
         acc_name = acc.name.upper() if acc else ""
 
         if t.movement_type == "INGRESO":
-            if t.credit_original_amount_usd and t.credit_original_amount_usd > 0 and (t.is_credit or (t.tax_retention_amount or 0) > 0):
+            if t.subtype == "COBRO_MIXTO_VENTA":
+                sale_value = 0.0
+            elif t.credit_original_amount_usd and t.credit_original_amount_usd > 0 and (t.is_credit or (t.tax_retention_amount or 0) > 0 or t.credit_original_amount_usd > (t.amount_usd or 0)):
                 sale_value = t.credit_original_amount_usd
             else:
                 sale_value = t.amount_usd
 
             if t.subtype in ["ABONO_CXC", "COBRO_CXC"]:
                 abonos_today_usd += t.amount_usd
-            elif t.subtype == "RETENCION_CLIENTE_CXC":
+            elif t.subtype in ["RETENCION_CLIENTE_CXC", "COBRO_MIXTO_VENTA"]:
                 pass
             elif t.doc_type == "NOTA_ENTREGA":
                 if t.is_credit:
@@ -256,23 +258,24 @@ def get_live_monitor(
                     account_funds[target_a_id]["orig"] += cash_in_orig
 
             # EXCLUSIVO VENTAS: En el stream de ventas del turno SOLO entran ventas reales
-            from services.treasury_ledger_service import format_ve_time
-            recent_stream.append({
-                "id": t.id,
-                "date": t.date.isoformat() if t.date else "",
-                "created_at": format_ve_time(t.created_at),
-                "doc_type": t.doc_type,
-                "doc_number": t.doc_number,
-                "client_name": t.client_name or t.beneficiary,
-                "is_credit": t.is_credit,
-                "movement_type": t.movement_type,
-                "subtype": t.subtype,
-                "account_id": t.account_id,
-                "account_name": t.account.name if t.account else "CxC",
-                "amount_original": round(t.amount_original, 2),
-                "currency": t.currency,
-                "amount_usd": round(sale_value, 2)
-            })
+            if t.subtype != "COBRO_MIXTO_VENTA":
+                from services.treasury_ledger_service import format_ve_time
+                recent_stream.append({
+                    "id": t.id,
+                    "date": t.date.isoformat() if t.date else "",
+                    "created_at": format_ve_time(t.created_at),
+                    "doc_type": t.doc_type,
+                    "doc_number": t.doc_number,
+                    "client_name": t.client_name or t.beneficiary,
+                    "is_credit": t.is_credit,
+                    "movement_type": t.movement_type,
+                    "subtype": t.subtype,
+                    "account_id": t.account_id,
+                    "account_name": t.account.name if t.account else "CxC",
+                    "amount_original": round(t.amount_original, 2),
+                    "currency": t.currency,
+                    "amount_usd": round(sale_value, 2)
+                })
 
         elif t.movement_type == "EGRESO":
             if t.subtype in ["DEVOLUCION_VENTA", "DEVOLUCION_CLIENTE"] or t.doc_type in ["DEVOLUCION", "NOTA_CREDITO"]:
@@ -485,7 +488,9 @@ def get_accumulated_sales(
     recent_records = []
 
     for t in txs:
-        if t.credit_original_amount_usd and t.credit_original_amount_usd > 0 and (t.is_credit or (t.tax_retention_amount or 0) > 0):
+        if t.subtype == "COBRO_MIXTO_VENTA":
+            continue
+        if t.credit_original_amount_usd and t.credit_original_amount_usd > 0 and (t.is_credit or (t.tax_retention_amount or 0) > 0 or t.credit_original_amount_usd > (t.amount_usd or 0)):
             sale_val = t.credit_original_amount_usd
         else:
             sale_val = t.amount_usd

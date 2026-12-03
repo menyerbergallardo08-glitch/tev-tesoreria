@@ -114,7 +114,7 @@ def calculate_commissions(db: Session, start_date: datetime.date, end_date: date
         # 1. Ingresos y Cobranzas (Cash-Basis estricto: solo lo efectivamente cobrado comisiona, en la moneda real recibida)
         if t.movement_type == 'INGRESO':
             cash_in_usd, cash_in_orig = resolve_tx_inflow_amounts(t, active_bcv)
-            if t.subtype == 'VENTA_DIARIA':
+            if t.subtype in ('VENTA_DIARIA', 'COBRO_MIXTO_VENTA'):
                 if cash_in_usd > 0:
                     if is_bs:
                         target["ventas_contado_bs"] += cash_in_orig
@@ -122,7 +122,10 @@ def calculate_commissions(db: Session, start_date: datetime.date, end_date: date
                         target["ventas_contado_usd"] += cash_in_usd
                 
                 # Desempeño Comercial: Venta Contado / Inicial ($)
-                target["ventas_comerciales_contado_usd"] += cash_in_usd
+                if t.subtype == 'VENTA_DIARIA':
+                    target["ventas_comerciales_contado_usd"] += cash_in_usd
+                else:
+                    target["ventas_comerciales_contado_usd"] += cash_in_usd
 
             elif t.subtype in ['ABONO_CXC', 'COBRO_CXC']:
                 if cash_in_usd > 0:

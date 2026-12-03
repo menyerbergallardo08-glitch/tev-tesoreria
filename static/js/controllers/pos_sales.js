@@ -131,6 +131,87 @@ window.TEVPosSales = {
           return (!isNaN(bcv) && bcv > 100) ? bcv : 881.88;
         },
 
+        getMixedPayableAccounts() {
+          return (this.accounts || []).filter(a => a.is_active && a.account_type !== 'CXC' && a.account_type !== 'RETENCION_CLIENTE' && !a.name.toUpperCase().includes('SALDO A FAVOR'));
+        },
+
+        toggleMixedSale() {
+          this.isMixedSale = !this.isMixedSale;
+          if (this.isMixedSale) {
+            this.liveSaleForm.is_credit = false;
+            if (!this.mixedSalePayments || this.mixedSalePayments.length < 2) {
+              this.setMixedSaleLegsCount(2);
+            }
+          }
+        },
+
+        setMixedSaleLegsCount(n) {
+          const payable = this.getMixedPayableAccounts();
+          const def1 = payable[0] ? payable[0].id : 1;
+          const def2 = payable[1] ? payable[1].id : def1;
+          const effRate = this.getLiveSaleEffectiveRate();
+          const current = Array.isArray(this.mixedSalePayments) ? [...this.mixedSalePayments] : [];
+          while (current.length < n) {
+            const pickAcc = current.length === 0 ? def1 : (payable[current.length % Math.max(1, payable.length)]?.id || def2);
+            current.push({ account_id: pickAcc, amount_original: '', exchange_rate: effRate, reference_number: '', pos_terminal: '', pos_lot_number: '' });
+          }
+          if (current.length > n) current.length = n;
+          this.mixedSalePayments = current;
+        },
+
+        addMixedSaleLeg() {
+          const payable = this.getMixedPayableAccounts();
+          const pickAcc = payable[this.mixedSalePayments.length % Math.max(1, payable.length)]?.id || (payable[0]?.id || 1);
+          this.mixedSalePayments.push({ account_id: pickAcc, amount_original: '', exchange_rate: this.getLiveSaleEffectiveRate(), reference_number: '', pos_terminal: '', pos_lot_number: '' });
+        },
+
+        removeMixedSaleLeg(idx) {
+          if (this.mixedSalePayments.length > 2) this.mixedSalePayments.splice(idx, 1);
+        },
+
+        getMixedSaleTargetUsd() {
+          const amt = this.parseAmount(this.liveSaleForm.amount_original);
+          const rate = this.getLiveSaleEffectiveRate();
+          const grossUsd = (this.liveSaleForm.currency === 'VES') ? (amt / rate) : amt;
+          const rawRet = this.hasRetention ? (parseFloat(String(this.liveSaleForm.tax_retention_amount || '0').replace(',', '.')) || 0) : 0;
+          const retUsd = (this.liveSaleForm.currency === 'VES') ? (rawRet / rate) : rawRet;
+          return Math.max(0, Math.round((grossUsd - retUsd) * 100) / 100);
+        },
+
+        getMixedSaleLegUsd(leg) {
+          if (!leg) return 0;
+          const acc = (this.accounts || []).find(a => a.id === parseInt(leg.account_id, 10));
+          const amt = this.parseAmount(leg.amount_original);
+          if (amt <= 0) return 0;
+          if (acc && acc.currency === 'VES') {
+            const r = this.parseAmount(leg.exchange_rate) || this.getLiveSaleEffectiveRate();
+            return r > 0 ? Math.round((amt / r) * 100) / 100 : 0;
+          }
+          return Math.round(amt * 100) / 100;
+        },
+
+        getMixedSaleCoveredUsd() {
+          return Math.round((this.mixedSalePayments || []).reduce((s, l) => s + this.getMixedSaleLegUsd(l), 0) * 100) / 100;
+        },
+
+        getMixedSaleRemainingUsd() {
+          return Math.round((this.getMixedSaleTargetUsd() - this.getMixedSaleCoveredUsd()) * 100) / 100;
+        },
+
+        fillMixedSaleRemaining(idx) {
+          const leg = this.mixedSalePayments[idx];
+          if (!leg) return;
+          const othersUsd = (this.mixedSalePayments || []).reduce((s, l, i) => i === idx ? s : s + this.getMixedSaleLegUsd(l), 0);
+          const remUsd = Math.max(0, Math.round((this.getMixedSaleTargetUsd() - othersUsd) * 100) / 100);
+          const acc = (this.accounts || []).find(a => a.id === parseInt(leg.account_id, 10));
+          if (acc && acc.currency === 'VES') {
+            const r = this.parseAmount(leg.exchange_rate) || this.getLiveSaleEffectiveRate();
+            leg.amount_original = (Math.round(remUsd * r * 100) / 100).toFixed(2);
+          } else {
+            leg.amount_original = remUsd.toFixed(2);
+          }
+        },
+
         async submitLiveSale() {
           if (this.isSubmittingSale) return;
           this.isSubmittingSale = true;
@@ -251,6 +332,41 @@ window.TEVPosSales = {
             return;
           }
 
+          // Validar Cobro Mixto si está activo en venta de contado
+          let mixedPayloadLegs = null;
+          if (!this.liveSaleForm.is_credit && this.isMixedSale) {
+            if (!this.mixedSalePayments || this.mixedSalePayments.length < 2) {
+              this.showToast('warning', 'Cobro Mixto Incompleto', 'Debe ingresar al menos 2 vías de pago.');
+              this.isSubmittingSale = false;
+              return;
+            }
+            mixedPayloadLegs = [];
+            for (let i = 0; i < this.mixedSalePayments.length; i++) {
+              const leg = this.mixedSalePayments[i];
+              const legAmt = this.parseAmount(leg.amount_original);
+              if (isNaN(legAmt) || legAmt <= 0) {
+                this.showToast('warning', `Vía #${i + 1} Inválida`, 'Cada vía de pago debe tener un monto mayor a cero.');
+                this.isSubmittingSale = false;
+                return;
+              }
+              const acc = (this.accounts || []).find(a => a.id === parseInt(leg.account_id, 10));
+              mixedPayloadLegs.push({
+                account_id: parseInt(leg.account_id, 10),
+                amount_original: legAmt,
+                exchange_rate: (acc && acc.currency === 'VES') ? (this.parseAmount(leg.exchange_rate) || bcv) : 1.0,
+                reference_number: (leg.reference_number || '').trim(),
+                pos_terminal: (acc && acc.name.toUpperCase().includes('POS')) ? acc.name : (leg.pos_terminal || null),
+                pos_lot_number: (leg.pos_lot_number || '').trim() || null
+              });
+            }
+            const remMixed = this.getMixedSaleRemainingUsd();
+            if (Math.abs(remMixed) > 0.10) {
+              this.showToast('warning', 'Cobro Mixto Descuadrado', `Falta o sobra $${remMixed.toFixed(2)} USD para cubrir el neto de la venta.`);
+              this.isSubmittingSale = false;
+              return;
+            }
+          }
+
           // Confirmación previa de seguridad (evita guardado accidental por presionar Enter)
           const docTypeLabel = this.liveSaleForm.doc_type === 'FACTURA_FISCAL' ? 'Factura Fiscal' : (this.liveSaleForm.doc_type === 'NOTA_ENTREGA' ? 'Nota de Entrega' : ((this.liveSaleForm.doc_type === 'NOTA_CREDITO' || this.liveSaleForm.doc_type === 'DEVOLUCION') ? 'Nota de Crédito' : this.liveSaleForm.doc_type));
           const confirmMsg = `¿Confirma registrar esta ${docTypeLabel}?\n\n• Documento: ${this.liveSaleForm.doc_number}\n• Cliente: ${this.liveSaleForm.client_name}\n• Vendedor: ${this.liveSaleForm.seller_name} (${this.liveSaleForm.seller_code})\n• Monto: $${parseFloat(this.liveSaleForm.amount_usd || amt).toFixed(2)} (${this.liveSaleForm.currency === 'VES' ? 'Bs. ' + amt.toFixed(2) : '$' + amt.toFixed(2)})\n• Método: ${this.liveSaleForm.payment_method}`;
@@ -264,7 +380,9 @@ window.TEVPosSales = {
               ...this.liveSaleForm,
               account_id: this.liveSaleForm.account_id ? parseInt(this.liveSaleForm.account_id, 10) : null,
               initial_downpayment_account_id: this.liveSaleForm.initial_downpayment_account_id ? parseInt(this.liveSaleForm.initial_downpayment_account_id, 10) : null,
-              exchange_rate: bcv
+              exchange_rate: bcv,
+              is_mixed: Boolean(!this.liveSaleForm.is_credit && this.isMixedSale && mixedPayloadLegs),
+              payments: (!this.liveSaleForm.is_credit && this.isMixedSale && mixedPayloadLegs) ? mixedPayloadLegs : null
             };
             const res = await fetch('/api/sales/live', {
               method: 'POST',
@@ -305,6 +423,8 @@ window.TEVPosSales = {
               this.liveSaleForm.tax_retention_amount = 0;
               this.liveSaleForm.tax_retention_proof = '';
               this.hasRetention = false;
+              this.isMixedSale = false;
+              this.mixedSalePayments = [];
               try {
                 await this.loadInitialData();
               } catch (refreshErr) {
