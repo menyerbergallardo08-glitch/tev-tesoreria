@@ -33,16 +33,16 @@
   <link rel="stylesheet" href="/static/css/styles.css">
   <!-- Logica y Estado Reactivo Alpine.js Desacoplado -->
     <!-- Modulos de Arquitectura Desacoplada (<600 lineas cada uno) -->
-  <script src="/static/js/state.js?v=2.6.20"></script>
-  <script src="/static/js/controllers/auth_core.js?v=2.6.20"></script>
-  <script src="/static/js/controllers/users_audit.js?v=2.6.20"></script>
-  <script src="/static/js/controllers/pos_sales.js?v=2.6.20"></script>
-  <script src="/static/js/controllers/cxc_collections.js?v=2.6.20"></script>
-  <script src="/static/js/controllers/cash_close.js?v=2.6.20"></script>
-  <script src="/static/js/controllers/expenses.js?v=2.6.20"></script>
-  <script src="/static/js/controllers/catalog_entities.js?v=2.6.20"></script>
-  <script src="/static/js/controllers/reports.js?v=2.6.20"></script>
-  <script src="/static/js/app_orchestrator.js?v=2.6.20"></script>
+  <script src="/static/js/state.js?v=2.6.21"></script>
+  <script src="/static/js/controllers/auth_core.js?v=2.6.21"></script>
+  <script src="/static/js/controllers/users_audit.js?v=2.6.21"></script>
+  <script src="/static/js/controllers/pos_sales.js?v=2.6.21"></script>
+  <script src="/static/js/controllers/cxc_collections.js?v=2.6.21"></script>
+  <script src="/static/js/controllers/cash_close.js?v=2.6.21"></script>
+  <script src="/static/js/controllers/expenses.js?v=2.6.21"></script>
+  <script src="/static/js/controllers/catalog_entities.js?v=2.6.21"></script>
+  <script src="/static/js/controllers/reports.js?v=2.6.21"></script>
+  <script src="/static/js/app_orchestrator.js?v=2.6.21"></script>
   <style>[x-cloak] { display: none !important; }</style>
 </head>
 <body class="bg-slate-50 text-gray-800 min-h-screen" x-data="app()" x-init="initApp()">
@@ -1277,12 +1277,19 @@
                             x-text="item.credit_status"></span>
                     </td>
                     <td class="p-3 text-center">
-                      <button x-show="item.pending_balance_usd > 0.01" @click="openAbonoModal(item)"
-                              :class="item.is_cashea ? 'bg-amber-500 hover:bg-amber-600 text-black' : 'bg-purple-700 hover:bg-purple-800 text-white'"
-                              class="px-3 py-1.5 rounded-xl font-bold text-xs shadow-xs transition cursor-pointer inline-flex items-center gap-1">
-                        <span x-text="item.is_cashea ? '📥 Liquidar' : '➕ Abonar'"></span>
-                      </button>
-                      <span x-show="item.pending_balance_usd <= 0.01" class="text-xs font-bold text-emerald-600">✓ Cobrado</span>
+                      <div class="inline-flex items-center gap-1.5 flex-wrap justify-center">
+                        <button x-show="item.pending_balance_usd > 0.01" @click="openAbonoModal(item)"
+                                :class="item.is_cashea ? 'bg-amber-500 hover:bg-amber-600 text-black' : 'bg-purple-700 hover:bg-purple-800 text-white'"
+                                class="px-3 py-1.5 rounded-xl font-bold text-xs shadow-xs transition cursor-pointer inline-flex items-center gap-1">
+                          <span x-text="item.is_cashea ? '📥 Liquidar' : '➕ Abonar'"></span>
+                        </button>
+                        <button x-show="item.doc_type === 'NOTA_ENTREGA'" @click="openConvertInvoiceModal(item)"
+                                title="Convertir esta Nota de Entrega a Factura Fiscal sin duplicar ventas ni alterar caja anterior"
+                                class="px-2.5 py-1.5 rounded-xl font-bold text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 transition cursor-pointer inline-flex items-center gap-1">
+                          <span>🔄 Facturar</span>
+                        </button>
+                        <span x-show="item.pending_balance_usd <= 0.01" class="text-xs font-bold text-emerald-600">✓ Cobrado</span>
+                      </div>
                     </td>
                   </tr>
                 </template>
@@ -6630,6 +6637,134 @@
             <button type="submit"
                     class="px-5 py-2.5 bg-purple-700 hover:bg-purple-800 text-white text-xs font-black rounded-xl shadow-md transition cursor-pointer flex items-center gap-1.5">
               <span>💾 Guardar Saldo Anterior</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ======================================================== -->
+    <!-- MODAL: CONVERTIR NOTA DE ENTREGA A FACTURA FISCAL        -->
+    <!-- ======================================================== -->
+    <div x-show="showConvertInvoiceModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
+      <div @click.away="showConvertInvoiceModal = false" class="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6 sm:p-8 space-y-5 border border-gray-100">
+        <div class="flex items-start justify-between border-b border-gray-100 pb-3">
+          <div>
+            <h3 class="text-lg font-black text-indigo-950">🔄 Convertir Nota de Entrega a Factura Fiscal</h3>
+            <p class="text-[11px] text-gray-500 mt-0.5">Conserva los abonos previos intactos sin duplicar ventas ni alterar la caja de días anteriores.</p>
+          </div>
+          <button type="button" @click="showConvertInvoiceModal = false" class="text-gray-400 hover:text-gray-700 font-black text-xl p-1 cursor-pointer">&times;</button>
+        </div>
+
+        <div class="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-3.5 text-xs space-y-1">
+          <div class="flex justify-between">
+            <span class="text-indigo-800 font-semibold">Nota Original:</span>
+            <span class="font-black text-indigo-950" x-text="'NE #' + (selectedConvertNoteObj?.doc_number || '') + ' — ' + (selectedConvertNoteObj?.client_name || '')"></span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-indigo-800 font-semibold">Ya Abonado (intacto):</span>
+            <span class="font-black text-emerald-700" x-text="'$' + formatNumber(selectedConvertNoteObj?.total_abonado_usd || 0)"></span>
+          </div>
+          <div class="flex justify-between pt-1 border-t border-indigo-200/80">
+            <span class="text-indigo-900 font-bold">Nuevo Saldo Pendiente:</span>
+            <span class="font-black text-rose-700 text-sm" x-text="'$' + formatNumber(getConvertPendingPreviewUsd())"></span>
+          </div>
+        </div>
+
+        <form @submit.prevent="submitConvertToInvoice()" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-gray-800 mb-1">N° de Factura Fiscal: *</label>
+              <input type="text" x-model="convertInvoiceForm.new_doc_number" required placeholder="Ej: 004912"
+                     class="w-full p-2.5 border border-indigo-300 rounded-xl text-xs font-black bg-white">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-gray-800 mb-1">Monto Total Factura ($ USD): *</label>
+              <input type="number" step="0.01" min="0.01" x-model="convertInvoiceForm.new_total_usd" required
+                     class="w-full p-2.5 border border-gray-300 rounded-xl text-xs font-black bg-white">
+              <p class="text-[10px] text-gray-500 mt-0.5">Ajústalo si al facturar se sumó IVA.</p>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-gray-800 mb-1">Observación (Opcional):</label>
+            <input type="text" x-model="convertInvoiceForm.notes" placeholder="Ej: Facturada por solicitud del cliente"
+                   class="w-full p-2.5 border border-gray-300 rounded-xl text-xs bg-white">
+          </div>
+
+          <!-- COBRO OPCIONAL DE LA DIFERENCIA HOY -->
+          <div x-show="getConvertPendingPreviewUsd() > 0.01" class="rounded-2xl border p-3.5 space-y-3 transition"
+               :class="convertInvoiceForm.collect_now ? 'bg-emerald-50/70 border-emerald-300' : 'bg-gray-50 border-gray-200'">
+            <label class="flex items-center gap-2.5 cursor-pointer select-none">
+              <input type="checkbox" x-model="convertInvoiceForm.collect_now"
+                     class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500">
+              <div>
+                <span class="text-xs font-black text-emerald-950">💵 Cobrar diferencia / abono hoy mismo</span>
+                <p class="text-[10px] text-emerald-800">Registra el ingreso de hoy en Caja/Banco al mismo tiempo que se factura.</p>
+              </div>
+            </label>
+
+            <div x-show="convertInvoiceForm.collect_now" class="space-y-3 pt-2 border-t border-emerald-200/80">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-[11px] font-bold text-emerald-950 mb-1">Cuenta / Banco Receptor:</label>
+                  <select x-model="convertInvoiceForm.collect_account_id" @change="onConvertAccountChange()"
+                          class="w-full p-2 border border-emerald-300 rounded-xl text-xs font-bold bg-white">
+                    <template x-for="acc in (accounts || []).filter(a => a.is_active && a.account_type !== 'CXC' && a.account_type !== 'RETENCION_CLIENTE')" :key="acc.id">
+                      <option :value="acc.id" x-text="acc.name + ' (' + acc.currency + ')'"></option>
+                    </template>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-emerald-950 mb-1">Fecha de Cobro:</label>
+                  <input type="date" x-model="convertInvoiceForm.collect_date"
+                         class="w-full p-2 border border-emerald-300 rounded-xl text-xs font-bold bg-white">
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="block text-[11px] font-bold text-emerald-950 mb-1">Moneda:</label>
+                  <select x-model="convertInvoiceForm.collect_currency"
+                          class="w-full p-2 border border-emerald-300 rounded-xl text-xs font-bold bg-white">
+                    <option value="USD">Dólares ($ USD)</option>
+                    <option value="VES">Bolívares (Bs.)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-emerald-950 mb-1"
+                         x-text="'Monto (' + (convertInvoiceForm.collect_currency || 'USD') + '):'"></label>
+                  <input type="number" step="0.01" min="0.01" x-model="convertInvoiceForm.collect_amount_original"
+                         class="w-full p-2 border border-emerald-400 rounded-xl text-xs font-black text-emerald-950 bg-white">
+                </div>
+                <div x-show="convertInvoiceForm.collect_currency === 'VES'">
+                  <label class="block text-[11px] font-bold text-emerald-950 mb-1">Tasa BCV:</label>
+                  <input type="number" step="0.0001" min="1" x-model="convertInvoiceForm.collect_exchange_rate"
+                         class="w-full p-2 border border-emerald-300 rounded-xl text-xs font-bold bg-white">
+                </div>
+                <div x-show="convertInvoiceForm.collect_currency !== 'VES'">
+                  <label class="block text-[11px] font-bold text-emerald-950 mb-1">Referencia:</label>
+                  <input type="text" x-model="convertInvoiceForm.collect_reference" placeholder="Opcional"
+                         class="w-full p-2 border border-emerald-300 rounded-xl text-xs bg-white">
+                </div>
+              </div>
+
+              <div x-show="convertInvoiceForm.collect_currency === 'VES'">
+                <label class="block text-[11px] font-bold text-emerald-950 mb-1">Referencia Bancaria (Opcional):</label>
+                <input type="text" x-model="convertInvoiceForm.collect_reference" placeholder="Ej: 482910"
+                       class="w-full p-2 border border-emerald-300 rounded-xl text-xs bg-white">
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
+            <button type="button" @click="showConvertInvoiceModal = false"
+                    class="px-4 py-2 text-xs font-bold text-gray-600 hover:bg-gray-100 rounded-xl transition cursor-pointer">
+              Cancelar
+            </button>
+            <button type="submit"
+                    class="px-5 py-2.5 bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-black rounded-xl shadow-md transition cursor-pointer flex items-center gap-1.5">
+              <span x-text="convertInvoiceForm.collect_now ? '🔄 Facturar y Cobrar Hoy' : '🔄 Convertir a Factura Fiscal'"></span>
             </button>
           </div>
         </form>

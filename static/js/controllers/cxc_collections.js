@@ -209,6 +209,8 @@ window.TEVCxcCollections = {
         },
 
         openHistoricalDebtModal() {
+          const validAccounts = (this.accounts || []).filter(a => a.is_active && a.account_type !== 'CXC' && a.account_type !== 'RETENCION_CLIENTE');
+          const firstAcc = validAccounts.length > 0 ? validAccounts[0] : null;
           this.historicalDebtForm = {
             client_name: '',
             client_rif: '',
@@ -217,9 +219,26 @@ window.TEVCxcCollections = {
             emission_date: '',
             amount_usd: '',
             seller_code: '',
-            notes: ''
+            notes: '',
+            collect_now: true,
+            collect_date: new Date().toISOString().split('T')[0],
+            collect_account_id: firstAcc ? firstAcc.id : '',
+            collect_amount_original: '',
+            collect_currency: firstAcc ? firstAcc.currency : 'USD',
+            collect_exchange_rate: this.bcvRate || '',
+            collect_reference: ''
           };
           this.showHistoricalDebtModal = true;
+        },
+
+        onHistoricalAccountChange() {
+          const accObj = (this.accounts || []).find(a => Number(a.id) === Number(this.historicalDebtForm.collect_account_id));
+          if (accObj) {
+            this.historicalDebtForm.collect_currency = accObj.currency;
+            if (accObj.currency === 'VES' && !this.historicalDebtForm.collect_exchange_rate) {
+              this.historicalDebtForm.collect_exchange_rate = this.bcvRate || '';
+            }
+          }
         },
 
         async submitHistoricalDebt() {
@@ -241,6 +260,38 @@ window.TEVCxcCollections = {
             this.showToast('error', 'Monto Inválido', 'Ingrese un saldo pendiente en USD mayor a cero.');
             return;
           }
+
+          const payload = {
+            client_name: f.client_name.trim(),
+            client_rif: (f.client_rif || '').trim(),
+            doc_type: f.doc_type || 'FACTURA_FISCAL',
+            doc_number: f.doc_number.trim(),
+            emission_date: f.emission_date,
+            amount_usd: amt,
+            seller_code: f.seller_code || null,
+            notes: (f.notes || '').trim(),
+            collect_now: !!f.collect_now
+          };
+
+          if (f.collect_now) {
+            if (!f.collect_account_id) {
+              this.showToast('error', 'Cuenta Requerida', 'Seleccione la cuenta o banco donde ingresa el cobro.');
+              return;
+            }
+            const rawCollect = String(f.collect_amount_original || '').trim();
+            const parsedCollect = rawCollect ? parseFloat(rawCollect.replace(',', '.')) : amt;
+            if (isNaN(parsedCollect) || parsedCollect <= 0) {
+              this.showToast('error', 'Monto de Cobro Inválido', 'Ingrese el monto que está pagando el cliente hoy.');
+              return;
+            }
+            payload.collect_account_id = Number(f.collect_account_id);
+            payload.collect_amount_original = parsedCollect;
+            payload.collect_currency = f.collect_currency || 'USD';
+            payload.collect_date = f.collect_date || new Date().toISOString().split('T')[0];
+            payload.collect_exchange_rate = parseFloat(String(f.collect_exchange_rate || this.bcvRate || 0).replace(',', '.')) || null;
+            payload.collect_reference = (f.collect_reference || '').trim();
+          }
+
           try {
             const token = this.getToken();
             const res = await fetch('/api/cxc/historical-debt', {
@@ -249,31 +300,132 @@ window.TEVCxcCollections = {
                 'Authorization': 'Bearer ' + token,
                 'Content-Type': 'application/json'
               },
-              body: JSON.stringify({
-                client_name: f.client_name.trim(),
-                client_rif: (f.client_rif || '').trim(),
-                doc_type: f.doc_type || 'FACTURA_FISCAL',
-                doc_number: f.doc_number.trim(),
-                emission_date: f.emission_date,
-                amount_usd: amt,
-                seller_code: f.seller_code || null,
-                notes: (f.notes || '').trim()
-              })
+              body: JSON.stringify(payload)
             });
             const data = await res.json();
             if (res.ok) {
               this.lastCreatedHistoricalId = data.id || null;
-              this.cxcStatusFilter = '';
+              this.cxcStatusFilter = (data.credit_status === 'PAGADO') ? 'TODOS' : '';
               this.cxcChannelFilter = 'TODOS';
               this.cxcSearch = '';
-              this.showToast('success', 'CxC Anterior Registrada', `${data.doc_type} #${data.doc_number} por $${amt.toFixed(2)} agregada a Cuentas x Cobrar. Ya aparece arriba lista para cobrar/abonar.`);
+              this.showToast('success', f.collect_now ? 'CxC Anterior Cobrada' : 'CxC Anterior Registrada', data.message);
               this.showHistoricalDebtModal = false;
               await this.loadReceivables();
+              if (f.collect_now) {
+                await this.loadInitialData();
+                if (typeof this.loadLiveMonitor === 'function') await this.loadLiveMonitor();
+              }
             } else {
               this.showToast('error', 'Error al Registrar', data.detail || 'No se pudo registrar el saldo anterior.');
             }
           } catch (e) {
             this.showToast('error', 'Error', 'Error de conexión al registrar CxC anterior.');
+          }
+        },
+
+        openConvertInvoiceModal(credit) {
+          this.selectedConvertNoteObj = credit;
+          const validAccounts = (this.accounts || []).filter(a => a.is_active && a.account_type !== 'CXC' && a.account_type !== 'RETENCION_CLIENTE');
+          const firstAcc = validAccounts.length > 0 ? validAccounts[0] : null;
+          this.convertInvoiceForm = {
+            new_doc_number: '',
+            new_total_usd: credit.original_amount_usd,
+            notes: '',
+            collect_now: false,
+            collect_date: new Date().toISOString().split('T')[0],
+            collect_account_id: firstAcc ? firstAcc.id : '',
+            collect_amount_original: credit.pending_balance_usd,
+            collect_currency: firstAcc ? firstAcc.currency : 'USD',
+            collect_exchange_rate: this.bcvRate || '',
+            collect_reference: ''
+          };
+          this.showConvertInvoiceModal = true;
+        },
+
+        onConvertAccountChange() {
+          const accObj = (this.accounts || []).find(a => Number(a.id) === Number(this.convertInvoiceForm.collect_account_id));
+          if (accObj) {
+            this.convertInvoiceForm.collect_currency = accObj.currency;
+            if (accObj.currency === 'VES' && !this.convertInvoiceForm.collect_exchange_rate) {
+              this.convertInvoiceForm.collect_exchange_rate = this.bcvRate || '';
+            }
+          }
+        },
+
+        getConvertPendingPreviewUsd() {
+          if (!this.selectedConvertNoteObj) return 0;
+          const newTotal = parseFloat(String(this.convertInvoiceForm.new_total_usd || 0).replace(',', '.')) || 0;
+          const paid = parseFloat(this.selectedConvertNoteObj.total_abonado_usd || 0);
+          return Math.max(0, Math.round((newTotal - paid) * 100) / 100);
+        },
+
+        async submitConvertToInvoice() {
+          if (!this.selectedConvertNoteObj) return;
+          const f = this.convertInvoiceForm || {};
+          const docNum = (f.new_doc_number || '').trim();
+          if (!docNum) {
+            this.showToast('error', 'Factura Requerida', 'Ingrese el N° de la Factura Fiscal emitida.');
+            return;
+          }
+          const newTotal = parseFloat(String(f.new_total_usd || '').replace(',', '.'));
+          if (isNaN(newTotal) || newTotal <= 0) {
+            this.showToast('error', 'Monto Inválido', 'Ingrese el monto total válido de la Factura Fiscal.');
+            return;
+          }
+          const alreadyPaid = parseFloat(this.selectedConvertNoteObj.total_abonado_usd || 0);
+          if (newTotal < alreadyPaid - 0.01) {
+            this.showToast('error', 'Monto Menor a Abonado', `El total ($${newTotal.toFixed(2)}) no puede ser menor a lo ya abonado ($${alreadyPaid.toFixed(2)}).`);
+            return;
+          }
+
+          const payload = {
+            new_doc_number: docNum,
+            new_total_usd: newTotal,
+            notes: (f.notes || '').trim(),
+            collect_now: !!f.collect_now
+          };
+
+          if (f.collect_now) {
+            if (!f.collect_account_id) {
+              this.showToast('error', 'Cuenta Requerida', 'Seleccione la cuenta o banco donde ingresa el cobro.');
+              return;
+            }
+            const rawCollect = String(f.collect_amount_original || '').trim();
+            const parsedCollect = rawCollect ? parseFloat(rawCollect.replace(',', '.')) : this.getConvertPendingPreviewUsd();
+            if (isNaN(parsedCollect) || parsedCollect <= 0) {
+              this.showToast('error', 'Monto de Cobro Inválido', 'Ingrese el monto que cobra hoy.');
+              return;
+            }
+            payload.collect_account_id = Number(f.collect_account_id);
+            payload.collect_amount_original = parsedCollect;
+            payload.collect_currency = f.collect_currency || 'USD';
+            payload.collect_date = f.collect_date || new Date().toISOString().split('T')[0];
+            payload.collect_exchange_rate = parseFloat(String(f.collect_exchange_rate || this.bcvRate || 0).replace(',', '.')) || null;
+            payload.collect_reference = (f.collect_reference || '').trim();
+          }
+
+          try {
+            const token = this.getToken();
+            const res = await fetch(`/api/receivables/${this.selectedConvertNoteObj.id}/convert-to-invoice`, {
+              method: 'POST',
+              headers: {
+                'Authorization': 'Bearer ' + token,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (res.ok) {
+              this.showToast('success', 'Convertida a Factura Fiscal', data.message);
+              this.showConvertInvoiceModal = false;
+              await this.loadReceivables();
+              await this.loadInitialData();
+              if (typeof this.loadLiveMonitor === 'function') await this.loadLiveMonitor();
+            } else {
+              this.showToast('error', 'Error al Facturar', data.detail || 'No se pudo convertir la Nota de Entrega.');
+            }
+          } catch (e) {
+            this.showToast('error', 'Error', 'Error de conexión al convertir la Nota de Entrega.');
           }
         },
 

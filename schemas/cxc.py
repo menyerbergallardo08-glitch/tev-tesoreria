@@ -11,6 +11,28 @@ class HistoricalDebtCreate(BaseModel):
     seller_code: Optional[str] = None
     seller_name: Optional[str] = None
     notes: Optional[str] = ''
+    # Cobro inmediato opcional (1 solo paso: crea la deuda histórica y registra el ABONO_CXC de hoy)
+    collect_now: bool = False
+    collect_date: Optional[str] = None
+    collect_account_id: Optional[int] = None
+    collect_amount_original: Optional[float] = None
+    collect_currency: Optional[str] = 'USD'
+    collect_exchange_rate: Optional[float] = None
+    collect_reference: Optional[str] = ''
+
+
+class ConvertNoteToInvoiceRequest(BaseModel):
+    new_doc_number: str
+    new_total_usd: Optional[float] = None
+    notes: Optional[str] = ''
+    # Cobro inmediato opcional de la diferencia al facturar
+    collect_now: bool = False
+    collect_date: Optional[str] = None
+    collect_account_id: Optional[int] = None
+    collect_amount_original: Optional[float] = None
+    collect_currency: Optional[str] = 'USD'
+    collect_exchange_rate: Optional[float] = None
+    collect_reference: Optional[str] = ''
 
 class CxCPaymentCreate(BaseModel):
     transaction_id: int

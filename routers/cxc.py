@@ -7,8 +7,8 @@ from database import get_db, engine
 from models import Transaction, User, TreasuryAccount
 from models.system import SystemSetting
 from core.security import get_current_user, require_roles
-from schemas.cxc import HistoricalDebtCreate, CxCPaymentCreate
-from services.cxc_service import create_historical_debt, process_cxc_payment
+from schemas.cxc import HistoricalDebtCreate, CxCPaymentCreate, ConvertNoteToInvoiceRequest
+from services.cxc_service import create_historical_debt, process_cxc_payment, convert_note_to_invoice
 from core.audit import record_audit
 
 router = APIRouter(prefix="/api/cxc", tags=["Cuentas por Cobrar"])
@@ -54,6 +54,12 @@ def register_historical_debt(
 ):
     ip = request.client.host if request.client else ""
     tx = create_historical_debt(db, current_user, data, ip)
+    collected_now_usd = getattr(tx, '_collected_now_usd', 0.0) or 0.0
+    msg = (
+        f"CxC anterior registrada y cobro de ${collected_now_usd:.2f} ingresado a caja/banco de hoy."
+        if collected_now_usd > 0
+        else "Deuda histórica cargada exitosamente sin alterar ventas de hoy."
+    )
     return {
         "id": tx.id,
         "client_name": tx.client_name,
@@ -61,7 +67,9 @@ def register_historical_debt(
         "doc_number": tx.doc_number,
         "credit_original_amount_usd": tx.credit_original_amount_usd,
         "credit_balance_pending_usd": tx.credit_balance_pending_usd,
-        "message": "Deuda histórica cargada exitosamente sin alterar ventas de hoy."
+        "credit_status": tx.credit_status,
+        "collected_now_usd": collected_now_usd,
+        "message": msg
     }
 
 @router.post("/payments")
@@ -157,6 +165,18 @@ def list_receivables(
             ]
         })
     return res
+
+@receivables_router.post("/{credit_id}/convert-to-invoice")
+def convert_receivable_to_invoice(
+    credit_id: int,
+    data: ConvertNoteToInvoiceRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(["administradora", "directivo", "cajera"]))
+):
+    ip = request.client.host if request.client else ""
+    return convert_note_to_invoice(db, current_user, credit_id, data, ip)
+
 
 @receivables_router.post("/{credit_id}/abono")
 def create_abono(

@@ -549,5 +549,121 @@ def test_historical_debt_appears_in_receivables_with_channel_flags():
     assert abs(match["pending_balance_usd"] - 145.50) < 0.01
 
 
+def test_historical_debt_with_immediate_collection_hits_live_monitor_and_cash_close():
+    """Verifica que Cargar Saldo Anterior CxC con collect_now=True ingrese el dinero a Monitor en Vivo y Cuadre Diario
+    sin alterar las ventas del día y dejando el saldo restante en cartera CxC."""
+    res_login = client.post("/api/auth/login", json={"username": "master", "password": "master2026*"})
+    assert res_login.status_code == 200
+    headers = {"Authorization": f"Bearer {res_login.json()['access_token']}"}
+
+    db = SessionLocal()
+    try:
+        cash_usd = db.query(TreasuryAccount).filter(TreasuryAccount.currency == "USD", TreasuryAccount.is_active == True).first()
+        assert cash_usd is not None
+        cash_usd_id = cash_usd.id
+    finally:
+        db.close()
+
+    collect_day = "2027-01-03"
+    doc_num = f"HIST-PAY-{int(time.time() * 1000)}"
+    res = client.post("/api/cxc/historical-debt", json={
+        "client_name": "Inversiones Historicas C.A.",
+        "doc_type": "FACTURA_FISCAL",
+        "doc_number": doc_num,
+        "emission_date": "2025-10-10",
+        "amount_usd": 100.0,
+        "seller_code": "25",
+        "collect_now": True,
+        "collect_date": collect_day,
+        "collect_account_id": cash_usd_id,
+        "collect_amount_original": 60.0,
+        "collect_currency": "USD",
+        "collect_reference": "REF-HIST-1"
+    }, headers=headers)
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert abs(body["collected_now_usd"] - 60.0) < 0.01
+    assert abs(body["credit_balance_pending_usd"] - 40.0) < 0.01
+    assert body["credit_status"] == "PARCIALMENTE_PAGADO"
+
+    lm = client.get(f"/api/sales/live-monitor?date={collect_day}", headers=headers).json()
+    assert abs(lm["sales"]["fac_contado_usd"] - 0.0) < 0.01
+    cash_card = next(c for c in lm["accounts_cards"] if c["id"] == cash_usd_id)
+    assert abs(cash_card["amount_usd"] - 60.0) < 0.01
+
+    cc = client.get(f"/api/cash-close/summary?date={collect_day}", headers=headers).json()
+    assert abs(cc["collections_summary"]["cxc_recibidas_hoy_usd"] - 60.0) < 0.01
+    assert abs(cc["collections_summary"]["cash_usd_in"] - 60.0) < 0.01
+    assert abs(cc["sales_summary"]["ventas_contado_usd"] - 0.0) < 0.01
+
+
+def test_convert_note_to_invoice_preserves_prior_abono_and_collects_diff():
+    """Verifica que convertir una Nota de Entrega a crédito de ayer en Factura Fiscal hoy
+    preserve intacta la caja de ayer, ajuste el nuevo total con IVA y cobre la diferencia hoy sin duplicar ventas."""
+    res_login = client.post("/api/auth/login", json={"username": "master", "password": "master2026*"})
+    assert res_login.status_code == 200
+    headers = {"Authorization": f"Bearer {res_login.json()['access_token']}"}
+
+    db = SessionLocal()
+    try:
+        cash_usd = db.query(TreasuryAccount).filter(TreasuryAccount.currency == "USD", TreasuryAccount.is_active == True).first()
+        assert cash_usd is not None
+        cash_usd_id = cash_usd.id
+    finally:
+        db.close()
+
+    day1 = "2027-01-04"
+    day2 = "2027-01-05"
+    ts = int(time.time() * 1000)
+
+    # Día 1: Nota de Entrega a Crédito por $100 con abono inicial de $30
+    res_ne = client.post("/api/sales/live", json={
+        "date": day1,
+        "doc_type": "NOTA_ENTREGA",
+        "doc_number": f"NE-CONV-{ts}",
+        "client_name": "Electrica Conversion CA",
+        "is_credit": True,
+        "amount_original": 100.0,
+        "currency": "USD",
+        "exchange_rate": 934.30,
+        "account_id": cash_usd_id,
+        "payment_method": "EFECTIVO_USD",
+        "initial_downpayment_amount": 30.0,
+        "initial_downpayment_account_id": cash_usd_id,
+        "seller_code": "25"
+    }, headers=headers)
+    assert res_ne.status_code == 200, res_ne.text
+    note_id = res_ne.json()["id"]
+
+    # Día 2: Convertir NE a Factura Fiscal por $116 (con IVA) y cobrar los $86 restantes hoy
+    res_conv = client.post(f"/api/receivables/{note_id}/convert-to-invoice", json={
+        "new_doc_number": f"FAC-CONV-{ts}",
+        "new_total_usd": 116.0,
+        "notes": "Facturada con IVA",
+        "collect_now": True,
+        "collect_date": day2,
+        "collect_account_id": cash_usd_id,
+        "collect_amount_original": 86.0,
+        "collect_currency": "USD"
+    }, headers=headers)
+    assert res_conv.status_code == 200, res_conv.text
+    conv_body = res_conv.json()
+    assert conv_body["doc_type"] == "FACTURA_FISCAL"
+    assert conv_body["credit_status"] == "PAGADO"
+    assert abs(conv_body["already_paid_usd"] - 30.0) < 0.01
+    assert abs(conv_body["collected_now_usd"] - 86.0) < 0.01
+    assert abs(conv_body["remaining_balance_usd"] - 0.0) < 0.01
+
+    # Día 1 intacto ($30 en caja)
+    cc1 = client.get(f"/api/cash-close/summary?date={day1}", headers=headers).json()
+    assert abs(cc1["collections_summary"]["cash_usd_in"] - 30.0) < 0.01
+
+    # Día 2 recibe solo los $86 de CxC, cero ventas nuevas duplicadas
+    cc2 = client.get(f"/api/cash-close/summary?date={day2}", headers=headers).json()
+    assert abs(cc2["collections_summary"]["cxc_recibidas_hoy_usd"] - 86.0) < 0.01
+    assert abs(cc2["collections_summary"]["cash_usd_in"] - 86.0) < 0.01
+    assert abs(cc2["sales_summary"]["ventas_contado_usd"] - 0.0) < 0.01
+
+
 if __name__ == "__main__":
     run_financial_regressions()

@@ -131,12 +131,19 @@
                             x-text="item.credit_status"></span>
                     </td>
                     <td class="p-3 text-center">
-                      <button x-show="item.pending_balance_usd > 0.01" @click="openAbonoModal(item)"
-                              :class="item.is_cashea ? 'bg-amber-500 hover:bg-amber-600 text-black' : 'bg-purple-700 hover:bg-purple-800 text-white'"
-                              class="px-3 py-1.5 rounded-xl font-bold text-xs shadow-xs transition cursor-pointer inline-flex items-center gap-1">
-                        <span x-text="item.is_cashea ? '📥 Liquidar' : '➕ Abonar'"></span>
-                      </button>
-                      <span x-show="item.pending_balance_usd <= 0.01" class="text-xs font-bold text-emerald-600">✓ Cobrado</span>
+                      <div class="inline-flex items-center gap-1.5 flex-wrap justify-center">
+                        <button x-show="item.pending_balance_usd > 0.01" @click="openAbonoModal(item)"
+                                :class="item.is_cashea ? 'bg-amber-500 hover:bg-amber-600 text-black' : 'bg-purple-700 hover:bg-purple-800 text-white'"
+                                class="px-3 py-1.5 rounded-xl font-bold text-xs shadow-xs transition cursor-pointer inline-flex items-center gap-1">
+                          <span x-text="item.is_cashea ? '📥 Liquidar' : '➕ Abonar'"></span>
+                        </button>
+                        <button x-show="item.doc_type === 'NOTA_ENTREGA'" @click="openConvertInvoiceModal(item)"
+                                title="Convertir esta Nota de Entrega a Factura Fiscal sin duplicar ventas ni alterar caja anterior"
+                                class="px-2.5 py-1.5 rounded-xl font-bold text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 transition cursor-pointer inline-flex items-center gap-1">
+                          <span>🔄 Facturar</span>
+                        </button>
+                        <span x-show="item.pending_balance_usd <= 0.01" class="text-xs font-bold text-emerald-600">✓ Cobrado</span>
+                      </div>
                     </td>
                   </tr>
                 </template>

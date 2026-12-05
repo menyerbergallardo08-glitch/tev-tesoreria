@@ -1,8 +1,113 @@
 import datetime
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 from fastapi import HTTPException
+from database import engine
 from models import Transaction, TreasuryAccount, User
+from models.system import SystemSetting
 from core.audit import record_audit
+
+
+def _get_active_bcv_rate(db: Session) -> float:
+    bcv_setting = db.query(SystemSetting).filter(
+        SystemSetting.key.in_(['tasa_bcv', 'bcv_rate'])
+    ).order_by(SystemSetting.id.desc()).first()
+    if bcv_setting and bcv_setting.value:
+        try:
+            val = float(bcv_setting.value)
+            if val > 100:
+                return val
+        except ValueError:
+            pass
+    return 881.0664
+
+
+def _create_immediate_cxc_abono(
+    db: Session,
+    user: User,
+    parent_tx: Transaction,
+    pending_before: float,
+    collect_account_id: int,
+    collect_amount_original: float,
+    collect_currency: str,
+    collect_exchange_rate: float,
+    collect_date_str: str,
+    collect_reference: str,
+    desc_prefix: str
+) -> Transaction:
+    if not collect_account_id:
+        raise HTTPException(status_code=400, detail="Debe seleccionar la cuenta o banco donde ingresa el cobro.")
+
+    acc_q = db.query(TreasuryAccount).filter(TreasuryAccount.id == collect_account_id)
+    target_acc = acc_q.with_for_update().first() if engine.dialect.name != 'sqlite' else acc_q.first()
+    if not target_acc or not target_acc.is_active or target_acc.account_type in ('CXC', 'RETENCION_CLIENTE'):
+        raise HTTPException(status_code=400, detail="La cuenta receptora seleccionada no es válida o está inactiva.")
+
+    active_bcv = _get_active_bcv_rate(db)
+    custom_rate = float(collect_exchange_rate or 0.0)
+    eff_rate = custom_rate if custom_rate > 1.0 else active_bcv
+
+    req_curr = (collect_currency or target_acc.currency or 'USD').upper()
+    acc_curr = (target_acc.currency or 'USD').upper()
+    raw_amt = float(collect_amount_original or 0.0)
+    if raw_amt <= 0:
+        raise HTTPException(status_code=400, detail="El monto del cobro inmediato debe ser mayor a cero.")
+
+    if req_curr == 'VES':
+        amt_usd = round(raw_amt / eff_rate, 2)
+        if acc_curr == 'VES':
+            store_orig, store_curr, store_rate = round(raw_amt, 2), 'VES', eff_rate
+        else:
+            store_orig, store_curr, store_rate = amt_usd, 'USD', 1.0
+    else:
+        amt_usd = round(raw_amt, 2)
+        if acc_curr == 'VES':
+            store_orig, store_curr, store_rate = round(amt_usd * eff_rate, 2), 'VES', eff_rate
+        else:
+            store_orig, store_curr, store_rate = amt_usd, 'USD', 1.0
+
+    if amt_usd <= 0 or amt_usd > pending_before + 0.05:
+        raise HTTPException(
+            status_code=400,
+            detail=f"El cobro (${amt_usd:.2f}) no puede superar el saldo pendiente (${pending_before:.2f})."
+        )
+
+    collect_date = (
+        datetime.datetime.strptime(collect_date_str, "%Y-%m-%d").date()
+        if collect_date_str else datetime.date.today()
+    )
+    new_balance = round(max(0.0, pending_before - amt_usd), 2)
+    parent_tx.credit_balance_pending_usd = new_balance
+    parent_tx.credit_status = 'PAGADO' if new_balance <= 0.01 else 'PARCIALMENTE_PAGADO'
+
+    ref_clean = (collect_reference or '').strip() or None
+    abono_tx = Transaction(
+        branch_id=user.branch_id,
+        date=collect_date,
+        movement_type='INGRESO',
+        subtype='ABONO_CXC',
+        account_id=target_acc.id,
+        amount_original=store_orig,
+        currency=store_curr,
+        exchange_rate=store_rate,
+        amount_usd=amt_usd,
+        doc_type='ABONO_CXC',
+        doc_number=f"ABONO-{parent_tx.doc_number or parent_tx.id}",
+        client_name=parent_tx.client_name,
+        client_rif=parent_tx.client_rif,
+        beneficiary=parent_tx.client_name,
+        parent_transaction_id=parent_tx.id,
+        seller_code=parent_tx.seller_code,
+        seller_name=parent_tx.seller_name,
+        reference_number=ref_clean,
+        description=f"{desc_prefix} ({parent_tx.doc_type} #{parent_tx.doc_number}). Saldo restante: ${new_balance:.2f}.",
+        status='REGISTRADO',
+        created_by_id=user.id
+    )
+    db.add(abono_tx)
+    db.flush()
+    return abono_tx
+
 
 def create_historical_debt(db: Session, user: User, data, ip_address: str = "") -> Transaction:
     emission_date = datetime.datetime.strptime(data.emission_date, "%Y-%m-%d").date()
@@ -59,10 +164,145 @@ def create_historical_debt(db: Session, user: User, data, ip_address: str = "") 
     )
     db.add(tx)
     db.flush()
-    record_audit(db, user, 'CREATE_HISTORICAL_DEBT', 'Transaction', str(tx.id), {'amount_usd': amount_val, 'doc_number': data.doc_number}, ip_address)
+
+    collected_now_usd = 0.0
+    if getattr(data, 'collect_now', False):
+        collect_amt = data.collect_amount_original if (data.collect_amount_original is not None and float(data.collect_amount_original) > 0) else amount_val
+        abono_tx = _create_immediate_cxc_abono(
+            db=db,
+            user=user,
+            parent_tx=tx,
+            pending_before=amount_val,
+            collect_account_id=data.collect_account_id,
+            collect_amount_original=collect_amt,
+            collect_currency=getattr(data, 'collect_currency', 'USD') or 'USD',
+            collect_exchange_rate=getattr(data, 'collect_exchange_rate', None) or 0.0,
+            collect_date_str=getattr(data, 'collect_date', None) or '',
+            collect_reference=getattr(data, 'collect_reference', '') or '',
+            desc_prefix="Cobro directo CxC anterior"
+        )
+        collected_now_usd = float(abono_tx.amount_usd or 0.0)
+
+    record_audit(db, user, 'CREATE_HISTORICAL_DEBT', 'Transaction', str(tx.id), {
+        'amount_usd': amount_val,
+        'doc_number': data.doc_number,
+        'collected_now_usd': collected_now_usd,
+        'remaining_usd': tx.credit_balance_pending_usd
+    }, ip_address)
     db.commit()
     db.refresh(tx)
+    tx._collected_now_usd = collected_now_usd
     return tx
+
+
+def convert_note_to_invoice(db: Session, user: User, credit_id: int, data, ip_address: str = "") -> dict:
+    q = db.query(Transaction).filter(
+        Transaction.id == credit_id,
+        Transaction.is_credit == True,
+        Transaction.status != 'ANULADO'
+    )
+    parent = q.with_for_update().first() if engine.dialect.name != 'sqlite' else q.first()
+    if not parent:
+        raise HTTPException(status_code=404, detail="Nota de Entrega en CxC no encontrada.")
+
+    if (parent.doc_type or '').upper() != 'NOTA_ENTREGA':
+        raise HTTPException(status_code=400, detail="Este registro ya es una Factura Fiscal o no es una Nota de Entrega.")
+
+    new_doc_num = (data.new_doc_number or '').strip()
+    if not new_doc_num:
+        raise HTTPException(status_code=400, detail="Debe ingresar el número de la Factura Fiscal.")
+
+    existing = db.query(Transaction).filter(
+        Transaction.doc_type == 'FACTURA_FISCAL',
+        Transaction.doc_number == new_doc_num,
+        Transaction.status != 'ANULADO',
+        Transaction.id != parent.id
+    ).first()
+    if existing:
+        raise HTTPException(status_code=409, detail=f"Ya existe una Factura Fiscal activa con el número #{new_doc_num}.")
+
+    abonos = db.query(Transaction).filter(
+        Transaction.parent_transaction_id == parent.id,
+        Transaction.status != 'ANULADO'
+    ).all()
+    total_abonos_usd = sum(float(a.amount_usd or 0.0) for a in abonos)
+
+    orig_total = float(parent.credit_original_amount_usd) if (parent.credit_original_amount_usd and parent.credit_original_amount_usd > 0) else float(parent.amount_usd or 0.0)
+    init_dp = float(parent.amount_usd or 0.0) if (parent.credit_original_amount_usd and parent.credit_original_amount_usd > 0 and float(parent.amount_usd or 0.0) < float(parent.credit_original_amount_usd)) else 0.0
+    already_paid_usd = round(init_dp + total_abonos_usd, 2)
+
+    final_total_usd = round(float(data.new_total_usd), 2) if (data.new_total_usd is not None and float(data.new_total_usd) > 0) else round(orig_total, 2)
+    if final_total_usd < already_paid_usd - 0.01:
+        raise HTTPException(
+            status_code=400,
+            detail=f"El monto total de la factura (${final_total_usd:.2f}) no puede ser menor a lo ya abonado (${already_paid_usd:.2f})."
+        )
+
+    old_doc_num = parent.doc_number or str(parent.id)
+    new_pending = round(max(0.0, final_total_usd - already_paid_usd), 2)
+
+    parent.doc_type = 'FACTURA_FISCAL'
+    parent.doc_number = new_doc_num
+    parent.credit_original_amount_usd = final_total_usd
+    parent.credit_balance_pending_usd = new_pending
+    parent.credit_status = 'PAGADO' if new_pending <= 0.01 else ('PARCIALMENTE_PAGADO' if already_paid_usd > 0.01 else 'PENDIENTE')
+
+    note_extra = f" {(data.notes or '').strip()}" if (data.notes or '').strip() else ""
+    tag = f"[Facturada desde NE #{old_doc_num} el {datetime.date.today().isoformat()}]{note_extra}"
+    parent.description = f"{parent.description or ''} {tag}".strip()
+
+    for ab in abonos:
+        if ab.doc_number == f"ABONO-{old_doc_num}":
+            ab.doc_number = f"ABONO-{new_doc_num}"
+
+    db.flush()
+
+    collected_now_usd = 0.0
+    if getattr(data, 'collect_now', False) and new_pending > 0.01:
+        collect_amt = data.collect_amount_original if (data.collect_amount_original is not None and float(data.collect_amount_original) > 0) else new_pending
+        abono_tx = _create_immediate_cxc_abono(
+            db=db,
+            user=user,
+            parent_tx=parent,
+            pending_before=new_pending,
+            collect_account_id=data.collect_account_id,
+            collect_amount_original=collect_amt,
+            collect_currency=getattr(data, 'collect_currency', 'USD') or 'USD',
+            collect_exchange_rate=getattr(data, 'collect_exchange_rate', None) or 0.0,
+            collect_date_str=getattr(data, 'collect_date', None) or '',
+            collect_reference=getattr(data, 'collect_reference', '') or '',
+            desc_prefix=f"Cobro al facturar NE #{old_doc_num}"
+        )
+        collected_now_usd = float(abono_tx.amount_usd or 0.0)
+
+    record_audit(db, user, 'CONVERT_NOTE_TO_INVOICE', 'Transaction', str(parent.id), {
+        'old_doc_number': old_doc_num,
+        'new_doc_number': new_doc_num,
+        'old_total_usd': round(orig_total, 2),
+        'new_total_usd': final_total_usd,
+        'already_paid_usd': already_paid_usd,
+        'collected_now_usd': collected_now_usd,
+        'remaining_usd': parent.credit_balance_pending_usd
+    }, ip_address)
+    db.commit()
+    db.refresh(parent)
+
+    return {
+        "success": True,
+        "id": parent.id,
+        "old_doc_number": old_doc_num,
+        "doc_type": parent.doc_type,
+        "doc_number": parent.doc_number,
+        "original_amount_usd": parent.credit_original_amount_usd,
+        "already_paid_usd": already_paid_usd,
+        "collected_now_usd": collected_now_usd,
+        "remaining_balance_usd": parent.credit_balance_pending_usd,
+        "credit_status": parent.credit_status,
+        "message": (
+            f"NE #{old_doc_num} convertida a Factura Fiscal #{new_doc_num}."
+            + (f" Cobro inmediato de ${collected_now_usd:.2f} registrado en caja/banco." if collected_now_usd > 0 else "")
+        )
+    }
 
 def process_cxc_payment(db: Session, user: User, data, ip_address: str = "") -> Transaction:
     from core.seniat import validate_and_format_retention_proof
