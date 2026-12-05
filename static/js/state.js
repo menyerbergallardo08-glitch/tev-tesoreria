@@ -399,6 +399,7 @@ window.TEVState = {
         selectedConvertNoteObj: null,
         convertInvoiceForm: {
           new_doc_number: '',
+          invoice_date: new Date().toISOString().split('T')[0],
           new_total_usd: '',
           notes: '',
           has_retention: false,

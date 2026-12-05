@@ -635,9 +635,10 @@ def test_convert_note_to_invoice_preserves_prior_abono_and_collects_diff():
     assert res_ne.status_code == 200, res_ne.text
     note_id = res_ne.json()["id"]
 
-    # Día 2: Convertir NE a Factura Fiscal por $116 (con IVA), retención SENIAT $12 y cobrar los $74 netos hoy
+    # Día 2: Convertir NE a Factura Fiscal emitida HOY (day2) por $116 (con IVA), retención SENIAT $12 y cobrar los $74 netos hoy
     res_conv = client.post(f"/api/receivables/{note_id}/convert-to-invoice", json={
         "new_doc_number": f"FAC-CONV-{ts}",
+        "invoice_date": day2,
         "new_total_usd": 116.0,
         "notes": "Facturada con IVA y retención",
         "has_retention": True,
@@ -659,11 +660,14 @@ def test_convert_note_to_invoice_preserves_prior_abono_and_collects_diff():
     assert abs(conv_body["collected_now_usd"] - 74.0) < 0.01
     assert abs(conv_body["remaining_balance_usd"] - 0.0) < 0.01
 
-    # Día 1 intacto ($30 en caja)
+    # Día 1 intacto ($30 en caja de ayer preservados como ABONO_CXC)
     cc1 = client.get(f"/api/cash-close/summary?date={day1}", headers=headers).json()
     assert abs(cc1["collections_summary"]["cash_usd_in"] - 30.0) < 0.01
 
-    # Día 2 recibe solo los $74 líquidos de CxC (la retención de $12 no entra a caja física), cero ventas duplicadas
+    # Día 2: La Factura Fiscal aparece emitida HOY por el monto completo ($116) en Ventas Acumuladas,
+    # pero en caja de hoy entra SOLO el saldo neto de hoy ($74) sin duplicar los $30 de ayer.
+    ac2 = client.get(f"/api/sales/accumulated?filter_mode=dia&date={day2}", headers=headers).json()
+    assert abs(ac2["fac_credito_usd"] - 116.0) < 0.01
     cc2 = client.get(f"/api/cash-close/summary?date={day2}", headers=headers).json()
     assert abs(cc2["collections_summary"]["cxc_recibidas_hoy_usd"] - 74.0) < 0.01
     assert abs(cc2["collections_summary"]["cash_usd_in"] - 74.0) < 0.01

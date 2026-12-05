@@ -33,16 +33,16 @@
   <link rel="stylesheet" href="/static/css/styles.css">
   <!-- Logica y Estado Reactivo Alpine.js Desacoplado -->
     <!-- Modulos de Arquitectura Desacoplada (<600 lineas cada uno) -->
-  <script src="/static/js/state.js?v=2.6.22"></script>
-  <script src="/static/js/controllers/auth_core.js?v=2.6.22"></script>
-  <script src="/static/js/controllers/users_audit.js?v=2.6.22"></script>
-  <script src="/static/js/controllers/pos_sales.js?v=2.6.22"></script>
-  <script src="/static/js/controllers/cxc_collections.js?v=2.6.22"></script>
-  <script src="/static/js/controllers/cash_close.js?v=2.6.22"></script>
-  <script src="/static/js/controllers/expenses.js?v=2.6.22"></script>
-  <script src="/static/js/controllers/catalog_entities.js?v=2.6.22"></script>
-  <script src="/static/js/controllers/reports.js?v=2.6.22"></script>
-  <script src="/static/js/app_orchestrator.js?v=2.6.22"></script>
+  <script src="/static/js/state.js?v=2.6.23"></script>
+  <script src="/static/js/controllers/auth_core.js?v=2.6.23"></script>
+  <script src="/static/js/controllers/users_audit.js?v=2.6.23"></script>
+  <script src="/static/js/controllers/pos_sales.js?v=2.6.23"></script>
+  <script src="/static/js/controllers/cxc_collections.js?v=2.6.23"></script>
+  <script src="/static/js/controllers/cash_close.js?v=2.6.23"></script>
+  <script src="/static/js/controllers/expenses.js?v=2.6.23"></script>
+  <script src="/static/js/controllers/catalog_entities.js?v=2.6.23"></script>
+  <script src="/static/js/controllers/reports.js?v=2.6.23"></script>
+  <script src="/static/js/app_orchestrator.js?v=2.6.23"></script>
   <style>[x-cloak] { display: none !important; }</style>
 </head>
 <body class="bg-slate-50 text-gray-800 min-h-screen" x-data="app()" x-init="initApp()">
@@ -6672,17 +6672,23 @@
         </div>
 
         <form @submit.prevent="submitConvertToInvoice()" class="space-y-4">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label class="block text-xs font-bold text-gray-800 mb-1">N° de Factura Fiscal: *</label>
               <input type="text" x-model="convertInvoiceForm.new_doc_number" required placeholder="Ej: 004912"
                      class="w-full p-2.5 border border-indigo-300 rounded-xl text-xs font-black bg-white">
             </div>
             <div>
-              <label class="block text-xs font-bold text-gray-800 mb-1">Monto Total Factura ($ USD): *</label>
+              <label class="block text-xs font-bold text-gray-800 mb-1">Fecha de Factura: *</label>
+              <input type="date" x-model="convertInvoiceForm.invoice_date" required
+                     class="w-full p-2.5 border border-indigo-300 rounded-xl text-xs font-bold bg-white">
+              <p class="text-[10px] text-gray-500 mt-0.5">El abono anterior sigue en su fecha.</p>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-gray-800 mb-1">Total Factura ($ USD): *</label>
               <input type="number" step="0.01" min="0.01" x-model="convertInvoiceForm.new_total_usd" required
                      class="w-full p-2.5 border border-gray-300 rounded-xl text-xs font-black bg-white">
-              <p class="text-[10px] text-gray-500 mt-0.5">Ajústalo si al facturar se sumó IVA.</p>
+              <p class="text-[10px] text-gray-500 mt-0.5">Ajústalo si sumó IVA.</p>
             </div>
           </div>
 

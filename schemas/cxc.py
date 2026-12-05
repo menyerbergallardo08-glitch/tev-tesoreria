@@ -23,6 +23,7 @@ class HistoricalDebtCreate(BaseModel):
 
 class ConvertNoteToInvoiceRequest(BaseModel):
     new_doc_number: str
+    invoice_date: Optional[str] = None  # Fecha de emisión de la Factura Fiscal (default: hoy)
     new_total_usd: Optional[float] = None
     notes: Optional[str] = ''
     # Retención SENIAT opcional al facturar

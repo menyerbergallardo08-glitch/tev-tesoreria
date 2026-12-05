@@ -239,8 +239,46 @@ def convert_note_to_invoice(db: Session, user: User, credit_id: int, data, ip_ad
         )
 
     old_doc_num = parent.doc_number or str(parent.id)
+    old_date = parent.date
+    new_invoice_date = (
+        datetime.datetime.strptime(data.invoice_date, "%Y-%m-%d").date()
+        if getattr(data, 'invoice_date', None) else datetime.date.today()
+    )
     new_pending = round(max(0.0, final_total_usd - already_paid_usd), 2)
 
+    # Si la Nota de Entrega tenía un abono inicial guardado dentro del mismo registro padre,
+    # lo extraemos a un ABONO_CXC hijo con la FECHA ORIGINAL (ayer) para que la caja de ayer
+    # quede 100% intacta al mover la Factura Fiscal a la fecha de hoy.
+    if init_dp > 0.009:
+        preserved_abono = Transaction(
+            branch_id=parent.branch_id,
+            date=old_date,
+            movement_type='INGRESO',
+            subtype='ABONO_CXC',
+            account_id=parent.account_id,
+            amount_original=float(parent.amount_original or init_dp),
+            currency=parent.currency or 'USD',
+            exchange_rate=float(parent.exchange_rate or 1.0),
+            amount_usd=round(init_dp, 2),
+            doc_type='ABONO_CXC',
+            doc_number=f"ABONO-{new_doc_num}",
+            client_name=parent.client_name,
+            client_rif=parent.client_rif,
+            beneficiary=parent.client_name or parent.beneficiary,
+            parent_transaction_id=parent.id,
+            seller_code=parent.seller_code,
+            seller_name=parent.seller_name,
+            reference_number=parent.reference_number,
+            description=f"Abono inicial preservado de NE #{old_doc_num} ({old_date.isoformat()}) al facturar FAC #{new_doc_num}.",
+            status='REGISTRADO',
+            created_by_id=parent.created_by_id or user.id
+        )
+        db.add(preserved_abono)
+        parent.amount_original = 0.0
+        parent.amount_usd = 0.0
+        parent.reference_number = None
+
+    parent.date = new_invoice_date
     parent.doc_type = 'FACTURA_FISCAL'
     parent.doc_number = new_doc_num
     parent.credit_original_amount_usd = final_total_usd
@@ -248,7 +286,7 @@ def convert_note_to_invoice(db: Session, user: User, credit_id: int, data, ip_ad
     parent.credit_status = 'PAGADO' if new_pending <= 0.01 else ('PARCIALMENTE_PAGADO' if already_paid_usd > 0.01 else 'PENDIENTE')
 
     note_extra = f" {(data.notes or '').strip()}" if (data.notes or '').strip() else ""
-    tag = f"[Facturada desde NE #{old_doc_num} el {datetime.date.today().isoformat()}]{note_extra}"
+    tag = f"[Facturada desde NE #{old_doc_num} ({old_date.isoformat()}) el {new_invoice_date.isoformat()}]{note_extra}"
     parent.description = f"{parent.description or ''} {tag}".strip()
 
     for ab in abonos:

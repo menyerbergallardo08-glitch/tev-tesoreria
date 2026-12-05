@@ -329,6 +329,7 @@ window.TEVCxcCollections = {
           const firstAcc = validAccounts.length > 0 ? validAccounts[0] : null;
           this.convertInvoiceForm = {
             new_doc_number: '',
+            invoice_date: new Date().toISOString().split('T')[0],
             new_total_usd: credit.original_amount_usd,
             notes: '',
             has_retention: false,
@@ -398,6 +399,7 @@ window.TEVCxcCollections = {
 
           const payload = {
             new_doc_number: docNum,
+            invoice_date: f.invoice_date || new Date().toISOString().split('T')[0],
             new_total_usd: newTotal,
             notes: (f.notes || '').trim(),
             has_retention: !!f.has_retention,
