@@ -635,15 +635,19 @@ def test_convert_note_to_invoice_preserves_prior_abono_and_collects_diff():
     assert res_ne.status_code == 200, res_ne.text
     note_id = res_ne.json()["id"]
 
-    # Día 2: Convertir NE a Factura Fiscal por $116 (con IVA) y cobrar los $86 restantes hoy
+    # Día 2: Convertir NE a Factura Fiscal por $116 (con IVA), retención SENIAT $12 y cobrar los $74 netos hoy
     res_conv = client.post(f"/api/receivables/{note_id}/convert-to-invoice", json={
         "new_doc_number": f"FAC-CONV-{ts}",
         "new_total_usd": 116.0,
-        "notes": "Facturada con IVA",
+        "notes": "Facturada con IVA y retención",
+        "has_retention": True,
+        "retention_amount_original": 12.0,
+        "retention_currency": "USD",
+        "retention_proof": "20270100009999",
         "collect_now": True,
         "collect_date": day2,
         "collect_account_id": cash_usd_id,
-        "collect_amount_original": 86.0,
+        "collect_amount_original": 74.0,
         "collect_currency": "USD"
     }, headers=headers)
     assert res_conv.status_code == 200, res_conv.text
@@ -651,17 +655,18 @@ def test_convert_note_to_invoice_preserves_prior_abono_and_collects_diff():
     assert conv_body["doc_type"] == "FACTURA_FISCAL"
     assert conv_body["credit_status"] == "PAGADO"
     assert abs(conv_body["already_paid_usd"] - 30.0) < 0.01
-    assert abs(conv_body["collected_now_usd"] - 86.0) < 0.01
+    assert abs(conv_body["retention_usd"] - 12.0) < 0.01
+    assert abs(conv_body["collected_now_usd"] - 74.0) < 0.01
     assert abs(conv_body["remaining_balance_usd"] - 0.0) < 0.01
 
     # Día 1 intacto ($30 en caja)
     cc1 = client.get(f"/api/cash-close/summary?date={day1}", headers=headers).json()
     assert abs(cc1["collections_summary"]["cash_usd_in"] - 30.0) < 0.01
 
-    # Día 2 recibe solo los $86 de CxC, cero ventas nuevas duplicadas
+    # Día 2 recibe solo los $74 líquidos de CxC (la retención de $12 no entra a caja física), cero ventas duplicadas
     cc2 = client.get(f"/api/cash-close/summary?date={day2}", headers=headers).json()
-    assert abs(cc2["collections_summary"]["cxc_recibidas_hoy_usd"] - 86.0) < 0.01
-    assert abs(cc2["collections_summary"]["cash_usd_in"] - 86.0) < 0.01
+    assert abs(cc2["collections_summary"]["cxc_recibidas_hoy_usd"] - 74.0) < 0.01
+    assert abs(cc2["collections_summary"]["cash_usd_in"] - 74.0) < 0.01
     assert abs(cc2["sales_summary"]["ventas_contado_usd"] - 0.0) < 0.01
 
 

@@ -25,6 +25,12 @@ class ConvertNoteToInvoiceRequest(BaseModel):
     new_doc_number: str
     new_total_usd: Optional[float] = None
     notes: Optional[str] = ''
+    # Retención SENIAT opcional al facturar
+    has_retention: bool = False
+    retention_amount_original: Optional[float] = None
+    retention_currency: Optional[str] = 'VES'
+    retention_exchange_rate: Optional[float] = None
+    retention_proof: Optional[str] = ''
     # Cobro inmediato opcional de la diferencia al facturar
     collect_now: bool = False
     collect_date: Optional[str] = None

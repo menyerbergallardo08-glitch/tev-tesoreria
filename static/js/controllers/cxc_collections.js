@@ -331,6 +331,11 @@ window.TEVCxcCollections = {
             new_doc_number: '',
             new_total_usd: credit.original_amount_usd,
             notes: '',
+            has_retention: false,
+            retention_amount_original: '',
+            retention_currency: 'VES',
+            retention_exchange_rate: this.bcvRate || '',
+            retention_proof: '',
             collect_now: false,
             collect_date: new Date().toISOString().split('T')[0],
             collect_account_id: firstAcc ? firstAcc.id : '',
@@ -352,11 +357,24 @@ window.TEVCxcCollections = {
           }
         },
 
+        getConvertRetentionUsd() {
+          const f = this.convertInvoiceForm || {};
+          if (!f.has_retention) return 0;
+          const raw = parseFloat(String(f.retention_amount_original || 0).replace(',', '.')) || 0;
+          if (raw <= 0) return 0;
+          if ((f.retention_currency || 'VES') === 'VES') {
+            const rate = parseFloat(String(f.retention_exchange_rate || this.bcvRate || 1).replace(',', '.')) || 1;
+            return Math.round((raw / rate) * 100) / 100;
+          }
+          return Math.round(raw * 100) / 100;
+        },
+
         getConvertPendingPreviewUsd() {
           if (!this.selectedConvertNoteObj) return 0;
           const newTotal = parseFloat(String(this.convertInvoiceForm.new_total_usd || 0).replace(',', '.')) || 0;
           const paid = parseFloat(this.selectedConvertNoteObj.total_abonado_usd || 0);
-          return Math.max(0, Math.round((newTotal - paid) * 100) / 100);
+          const retUsd = this.getConvertRetentionUsd();
+          return Math.max(0, Math.round((newTotal - paid - retUsd) * 100) / 100);
         },
 
         async submitConvertToInvoice() {
@@ -382,8 +400,26 @@ window.TEVCxcCollections = {
             new_doc_number: docNum,
             new_total_usd: newTotal,
             notes: (f.notes || '').trim(),
+            has_retention: !!f.has_retention,
             collect_now: !!f.collect_now
           };
+
+          if (f.has_retention) {
+            const rawRet = parseFloat(String(f.retention_amount_original || '').replace(',', '.'));
+            if (isNaN(rawRet) || rawRet <= 0) {
+              this.showToast('error', 'Retención Inválida', 'Ingrese el monto de la retención SENIAT.');
+              return;
+            }
+            const proof = (f.retention_proof || '').trim();
+            if (!proof) {
+              this.showToast('error', 'Comprobante Requerido', 'Ingrese el N° de comprobante SENIAT (14 dígitos).');
+              return;
+            }
+            payload.retention_amount_original = rawRet;
+            payload.retention_currency = f.retention_currency || 'VES';
+            payload.retention_exchange_rate = parseFloat(String(f.retention_exchange_rate || this.bcvRate || 0).replace(',', '.')) || null;
+            payload.retention_proof = proof;
+          }
 
           if (f.collect_now) {
             if (!f.collect_account_id) {

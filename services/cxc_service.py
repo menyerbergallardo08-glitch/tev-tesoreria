@@ -257,6 +257,77 @@ def convert_note_to_invoice(db: Session, user: User, credit_id: int, data, ip_ad
 
     db.flush()
 
+    retention_usd = 0.0
+    if getattr(data, 'has_retention', False) and new_pending > 0.01:
+        from core.seniat import validate_and_format_retention_proof
+        raw_ret = float(getattr(data, 'retention_amount_original', 0.0) or 0.0)
+        if raw_ret <= 0:
+            raise HTTPException(status_code=400, detail="El monto de la retención SENIAT debe ser mayor a cero.")
+        ret_curr = (getattr(data, 'retention_currency', 'VES') or 'VES').upper()
+        active_bcv = _get_active_bcv_rate(db)
+        ret_custom_rate = float(getattr(data, 'retention_exchange_rate', 0.0) or 0.0)
+        ret_rate = ret_custom_rate if ret_custom_rate > 1.0 else active_bcv
+        if ret_curr == 'VES':
+            retention_usd = round(raw_ret / ret_rate, 2)
+        else:
+            retention_usd = round(raw_ret, 2)
+            ret_rate = 1.0
+
+        if retention_usd <= 0 or retention_usd > new_pending + 0.05:
+            raise HTTPException(
+                status_code=400,
+                detail=f"La retención (${retention_usd:.2f}) no puede superar el saldo pendiente (${new_pending:.2f})."
+            )
+        formatted_proof = validate_and_format_retention_proof(getattr(data, 'retention_proof', ''), retention_usd)
+
+        ret_acc = db.query(TreasuryAccount).filter(TreasuryAccount.account_type == 'RETENCION_CLIENTE').first()
+        if not ret_acc:
+            ret_acc = TreasuryAccount(
+                name='Retenciones SENIAT Recibidas de Clientes',
+                currency='USD',
+                account_type='RETENCION_CLIENTE',
+                initial_balance=0.0,
+                is_active=True
+            )
+            db.add(ret_acc)
+            db.flush()
+
+        ret_date = (
+            datetime.datetime.strptime(data.collect_date, "%Y-%m-%d").date()
+            if getattr(data, 'collect_date', None) else datetime.date.today()
+        )
+        new_pending = round(max(0.0, new_pending - retention_usd), 2)
+        parent.credit_balance_pending_usd = new_pending
+        parent.credit_status = 'PAGADO' if new_pending <= 0.01 else 'PARCIALMENTE_PAGADO'
+
+        ret_tx = Transaction(
+            branch_id=user.branch_id,
+            date=ret_date,
+            movement_type='INGRESO',
+            subtype='RETENCION_CLIENTE_CXC',
+            account_id=ret_acc.id,
+            amount_original=round(raw_ret, 2),
+            currency=ret_curr,
+            exchange_rate=ret_rate,
+            amount_usd=retention_usd,
+            doc_type='RETENCION_CXC',
+            doc_number=f"RET-{formatted_proof}",
+            client_name=parent.client_name,
+            client_rif=parent.client_rif,
+            beneficiary=parent.client_name,
+            parent_transaction_id=parent.id,
+            seller_code=parent.seller_code,
+            seller_name=parent.seller_name,
+            reference_number=formatted_proof,
+            tax_retention_amount=retention_usd,
+            tax_retention_proof=formatted_proof,
+            description=f"Retención SENIAT (Comp. #{formatted_proof}) al facturar NE #{old_doc_num} -> FAC #{new_doc_num}.",
+            status='REGISTRADO',
+            created_by_id=user.id
+        )
+        db.add(ret_tx)
+        db.flush()
+
     collected_now_usd = 0.0
     if getattr(data, 'collect_now', False) and new_pending > 0.01:
         collect_amt = data.collect_amount_original if (data.collect_amount_original is not None and float(data.collect_amount_original) > 0) else new_pending
@@ -281,6 +352,7 @@ def convert_note_to_invoice(db: Session, user: User, credit_id: int, data, ip_ad
         'old_total_usd': round(orig_total, 2),
         'new_total_usd': final_total_usd,
         'already_paid_usd': already_paid_usd,
+        'retention_usd': retention_usd,
         'collected_now_usd': collected_now_usd,
         'remaining_usd': parent.credit_balance_pending_usd
     }, ip_address)
@@ -295,12 +367,14 @@ def convert_note_to_invoice(db: Session, user: User, credit_id: int, data, ip_ad
         "doc_number": parent.doc_number,
         "original_amount_usd": parent.credit_original_amount_usd,
         "already_paid_usd": already_paid_usd,
+        "retention_usd": retention_usd,
         "collected_now_usd": collected_now_usd,
         "remaining_balance_usd": parent.credit_balance_pending_usd,
         "credit_status": parent.credit_status,
         "message": (
             f"NE #{old_doc_num} convertida a Factura Fiscal #{new_doc_num}."
-            + (f" Cobro inmediato de ${collected_now_usd:.2f} registrado en caja/banco." if collected_now_usd > 0 else "")
+            + (f" Retención SENIAT: ${retention_usd:.2f}." if retention_usd > 0 else "")
+            + (f" Cobro inmediato: ${collected_now_usd:.2f} en caja/banco." if collected_now_usd > 0 else "")
         )
     }
 

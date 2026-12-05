@@ -33,16 +33,16 @@
   <link rel="stylesheet" href="/static/css/styles.css">
   <!-- Logica y Estado Reactivo Alpine.js Desacoplado -->
     <!-- Modulos de Arquitectura Desacoplada (<600 lineas cada uno) -->
-  <script src="/static/js/state.js?v=2.6.21"></script>
-  <script src="/static/js/controllers/auth_core.js?v=2.6.21"></script>
-  <script src="/static/js/controllers/users_audit.js?v=2.6.21"></script>
-  <script src="/static/js/controllers/pos_sales.js?v=2.6.21"></script>
-  <script src="/static/js/controllers/cxc_collections.js?v=2.6.21"></script>
-  <script src="/static/js/controllers/cash_close.js?v=2.6.21"></script>
-  <script src="/static/js/controllers/expenses.js?v=2.6.21"></script>
-  <script src="/static/js/controllers/catalog_entities.js?v=2.6.21"></script>
-  <script src="/static/js/controllers/reports.js?v=2.6.21"></script>
-  <script src="/static/js/app_orchestrator.js?v=2.6.21"></script>
+  <script src="/static/js/state.js?v=2.6.22"></script>
+  <script src="/static/js/controllers/auth_core.js?v=2.6.22"></script>
+  <script src="/static/js/controllers/users_audit.js?v=2.6.22"></script>
+  <script src="/static/js/controllers/pos_sales.js?v=2.6.22"></script>
+  <script src="/static/js/controllers/cxc_collections.js?v=2.6.22"></script>
+  <script src="/static/js/controllers/cash_close.js?v=2.6.22"></script>
+  <script src="/static/js/controllers/expenses.js?v=2.6.22"></script>
+  <script src="/static/js/controllers/catalog_entities.js?v=2.6.22"></script>
+  <script src="/static/js/controllers/reports.js?v=2.6.22"></script>
+  <script src="/static/js/app_orchestrator.js?v=2.6.22"></script>
   <style>[x-cloak] { display: none !important; }</style>
 </head>
 <body class="bg-slate-50 text-gray-800 min-h-screen" x-data="app()" x-init="initApp()">
@@ -6690,6 +6690,50 @@
             <label class="block text-xs font-bold text-gray-800 mb-1">Observación (Opcional):</label>
             <input type="text" x-model="convertInvoiceForm.notes" placeholder="Ej: Facturada por solicitud del cliente"
                    class="w-full p-2.5 border border-gray-300 rounded-xl text-xs bg-white">
+          </div>
+
+          <!-- RETENCIÓN SENIAT OPCIONAL AL FACTURAR -->
+          <div class="rounded-2xl border p-3.5 space-y-3 transition"
+               :class="convertInvoiceForm.has_retention ? 'bg-purple-50/70 border-purple-300' : 'bg-gray-50 border-gray-200'">
+            <label class="flex items-center gap-2.5 cursor-pointer select-none">
+              <input type="checkbox" x-model="convertInvoiceForm.has_retention"
+                     class="w-4 h-4 rounded text-purple-600 focus:ring-purple-500">
+              <div>
+                <span class="text-xs font-black text-purple-950">🏛️ Aplicar Retención SENIAT (IVA / ISLR)</span>
+                <p class="text-[10px] text-purple-800">Descuenta la retención del saldo a cobrar en caja/banco y registra el comprobante.</p>
+              </div>
+            </label>
+
+            <div x-show="convertInvoiceForm.has_retention" class="space-y-3 pt-2 border-t border-purple-200/80">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="block text-[11px] font-bold text-purple-950 mb-1">Moneda Retención:</label>
+                  <select x-model="convertInvoiceForm.retention_currency"
+                          class="w-full p-2 border border-purple-300 rounded-xl text-xs font-bold bg-white">
+                    <option value="VES">Bolívares (Bs.)</option>
+                    <option value="USD">Dólares ($ USD)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-purple-950 mb-1"
+                         x-text="'Monto Retenido (' + (convertInvoiceForm.retention_currency || 'VES') + '):'"></label>
+                  <input type="number" step="0.01" min="0.01" x-model="convertInvoiceForm.retention_amount_original" placeholder="0.00"
+                         class="w-full p-2 border border-purple-400 rounded-xl text-xs font-black text-purple-950 bg-white">
+                </div>
+                <div x-show="convertInvoiceForm.retention_currency === 'VES'">
+                  <label class="block text-[11px] font-bold text-purple-950 mb-1">Tasa BCV:</label>
+                  <input type="number" step="0.0001" min="1" x-model="convertInvoiceForm.retention_exchange_rate"
+                         class="w-full p-2 border border-purple-300 rounded-xl text-xs font-bold bg-white">
+                </div>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-purple-950 mb-1">N° Comprobante SENIAT (14 dígitos): *</label>
+                <input type="text" x-model="convertInvoiceForm.retention_proof" placeholder="Ej: 20261200001234"
+                       class="w-full p-2 border border-purple-300 rounded-xl text-xs font-mono font-bold bg-white">
+                <p x-show="getConvertRetentionUsd() > 0" class="text-[10px] font-bold text-purple-800 mt-1"
+                   x-text="'Equivalente retenido: $' + formatNumber(getConvertRetentionUsd()) + ' USD (se descuenta del saldo pendiente)'"></p>
+              </div>
+            </div>
           </div>
 
           <!-- COBRO OPCIONAL DE LA DIFERENCIA HOY -->
