@@ -1,5 +1,48 @@
 // Modulo TEV: TEVCxcCollections
 window.TEVCxcCollections = {
+        computeCxcKpis(list) {
+          const kpis = {
+            total_pending_usd: 0,
+            total_clientes_pending_usd: 0,
+            total_cashea_pending_usd: 0
+          };
+          (list || []).forEach(item => {
+            const pend = parseFloat(item.pending_balance_usd || 0);
+            if (pend > 0.01) {
+              kpis.total_pending_usd += pend;
+              if (item.is_cashea) {
+                kpis.total_cashea_pending_usd += pend;
+              } else {
+                kpis.total_clientes_pending_usd += pend;
+              }
+            }
+          });
+          kpis.total_pending_usd = Math.round(kpis.total_pending_usd * 100) / 100;
+          kpis.total_clientes_pending_usd = Math.round(kpis.total_clientes_pending_usd * 100) / 100;
+          kpis.total_cashea_pending_usd = Math.round(kpis.total_cashea_pending_usd * 100) / 100;
+          this.cxcKpis = kpis;
+        },
+
+        getFilteredReceivables() {
+          const list = Array.isArray(this.receivablesList) ? this.receivablesList : [];
+          const ch = this.cxcChannelFilter || 'TODOS';
+          const filtered = list.filter(item => {
+            if (ch === 'CASHEA') return !!item.is_cashea;
+            if (ch === 'CLIENTES') return !item.is_cashea;
+            return true;
+          });
+          if (this.lastCreatedHistoricalId) {
+            const idx = filtered.findIndex(item => item.id === this.lastCreatedHistoricalId);
+            if (idx > 0) {
+              const copy = [...filtered];
+              const [target] = copy.splice(idx, 1);
+              copy.unshift(target);
+              return copy;
+            }
+          }
+          return filtered;
+        },
+
         async loadReceivables() {
           try {
             const token = this.getToken();
@@ -12,6 +55,16 @@ window.TEVCxcCollections = {
             });
             if (res.ok) {
               this.receivablesList = await res.json();
+              if (!this.cxcSearch && (!this.cxcStatusFilter || this.cxcStatusFilter === 'TODOS')) {
+                this.computeCxcKpis(this.receivablesList);
+              } else {
+                const kpiRes = await fetch('/api/receivables', {
+                  headers: { 'Authorization': 'Bearer ' + token }
+                });
+                if (kpiRes.ok) {
+                  this.computeCxcKpis(await kpiRes.json());
+                }
+              }
             }
           } catch (e) {
             console.error('Error loading receivables:', e);
@@ -209,7 +262,11 @@ window.TEVCxcCollections = {
             });
             const data = await res.json();
             if (res.ok) {
-              this.showToast('success', 'CxC Anterior Registrada', `${data.doc_type} #${data.doc_number} por $${amt.toFixed(2)} agregada a Cuentas x Cobrar sin alterar ventas ni caja de hoy.`);
+              this.lastCreatedHistoricalId = data.id || null;
+              this.cxcStatusFilter = '';
+              this.cxcChannelFilter = 'TODOS';
+              this.cxcSearch = '';
+              this.showToast('success', 'CxC Anterior Registrada', `${data.doc_type} #${data.doc_number} por $${amt.toFixed(2)} agregada a Cuentas x Cobrar. Ya aparece arriba lista para cobrar/abonar.`);
               this.showHistoricalDebtModal = false;
               await this.loadReceivables();
             } else {

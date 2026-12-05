@@ -33,16 +33,16 @@
   <link rel="stylesheet" href="/static/css/styles.css">
   <!-- Logica y Estado Reactivo Alpine.js Desacoplado -->
     <!-- Modulos de Arquitectura Desacoplada (<600 lineas cada uno) -->
-  <script src="/static/js/state.js?v=2.6.19"></script>
-  <script src="/static/js/controllers/auth_core.js?v=2.6.19"></script>
-  <script src="/static/js/controllers/users_audit.js?v=2.6.19"></script>
-  <script src="/static/js/controllers/pos_sales.js?v=2.6.19"></script>
-  <script src="/static/js/controllers/cxc_collections.js?v=2.6.19"></script>
-  <script src="/static/js/controllers/cash_close.js?v=2.6.19"></script>
-  <script src="/static/js/controllers/expenses.js?v=2.6.19"></script>
-  <script src="/static/js/controllers/catalog_entities.js?v=2.6.19"></script>
-  <script src="/static/js/controllers/reports.js?v=2.6.19"></script>
-  <script src="/static/js/app_orchestrator.js?v=2.6.19"></script>
+  <script src="/static/js/state.js?v=2.6.20"></script>
+  <script src="/static/js/controllers/auth_core.js?v=2.6.20"></script>
+  <script src="/static/js/controllers/users_audit.js?v=2.6.20"></script>
+  <script src="/static/js/controllers/pos_sales.js?v=2.6.20"></script>
+  <script src="/static/js/controllers/cxc_collections.js?v=2.6.20"></script>
+  <script src="/static/js/controllers/cash_close.js?v=2.6.20"></script>
+  <script src="/static/js/controllers/expenses.js?v=2.6.20"></script>
+  <script src="/static/js/controllers/catalog_entities.js?v=2.6.20"></script>
+  <script src="/static/js/controllers/reports.js?v=2.6.20"></script>
+  <script src="/static/js/app_orchestrator.js?v=2.6.20"></script>
   <style>[x-cloak] { display: none !important; }</style>
 </head>
 <body class="bg-slate-50 text-gray-800 min-h-screen" x-data="app()" x-init="initApp()">
@@ -1253,13 +1253,15 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-gray-100">
-                <template x-for="item in receivablesList" :key="item.id">
-                  <tr class="hover:bg-slate-50 transition">
+                <template x-for="item in getFilteredReceivables()" :key="item.id">
+                  <tr class="hover:bg-slate-50 transition" :class="item.id === lastCreatedHistoricalId ? 'bg-purple-50/70 ring-1 ring-inset ring-purple-300' : ''">
                     <td class="p-3 font-bold text-gray-500 whitespace-nowrap" x-text="formatDate(item.date)"></td>
                     <td class="p-3">
                       <span class="px-2 py-0.5 rounded-md text-[10px] font-black"
                             :class="item.is_cashea ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-blue-100 text-blue-900 border border-blue-200'"
                             x-text="item.is_cashea ? '🟡 Cashea' : '👤 Cliente'"></span>
+                      <span x-show="item.id === lastCreatedHistoricalId"
+                            class="ml-1 px-1.5 py-0.5 rounded-md text-[9px] font-black bg-purple-700 text-white">✨ Recién cargada</span>
                     </td>
                     <td class="p-3 font-bold text-gray-900" x-text="item.doc_type + ' #' + item.doc_number"></td>
                     <td class="p-3">
@@ -1284,7 +1286,7 @@
                     </td>
                   </tr>
                 </template>
-                <tr x-show="receivablesList.length === 0">
+                <tr x-show="getFilteredReceivables().length === 0">
                   <td colspan="9" class="p-8 text-center text-gray-400 font-semibold">
                     No se encontraron cuentas por cobrar con los filtros seleccionados.
                   </td>

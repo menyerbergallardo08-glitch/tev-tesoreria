@@ -269,6 +269,13 @@ window.TEVState = {
         receivablesList: [],
         cxcSearch: '',
         cxcStatusFilter: '',
+        cxcChannelFilter: 'TODOS',
+        cxcKpis: {
+          total_pending_usd: 0,
+          total_clientes_pending_usd: 0,
+          total_cashea_pending_usd: 0
+        },
+        lastCreatedHistoricalId: null,
         showAbonoModal: false,
         selectedCreditObj: null,
         abonoForm: {

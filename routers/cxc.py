@@ -119,6 +119,17 @@ def list_receivables(
         total_abonado = round(initial_downpayment + sum(float(a.amount_usd or 0.0) for a in abonos), 2)
         pending = max(0.0, round(total_credit - total_abonado, 2))
 
+        is_cashea = bool(
+            (getattr(c, 'payment_method', '') or '').upper() == 'CASHEA'
+            or 'CASHEA' in (c.description or '').upper()
+            or 'CASHEA' in (c.doc_number or '').upper()
+        )
+        is_historical = bool(
+            c.subtype == 'COBRO_CXC'
+            and float(c.amount_usd or 0.0) == 0.0
+            and 'Histórica' in (c.description or '')
+        )
+
         res.append({
             "id": c.id,
             "date": c.date.isoformat() if c.date else "",
@@ -126,6 +137,8 @@ def list_receivables(
             "doc_number": c.doc_number,
             "client_name": c.client_name or c.beneficiary,
             "client_rif": c.client_rif or "-",
+            "is_cashea": is_cashea,
+            "is_historical": is_historical,
             "original_amount_usd": round(total_credit, 2),
             "total_abonado_usd": round(total_abonado, 2),
             "pending_balance_usd": round(pending, 2),

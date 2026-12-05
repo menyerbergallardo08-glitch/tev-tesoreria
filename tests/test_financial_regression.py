@@ -519,5 +519,35 @@ def test_mixed_contado_sale_routes_funds_and_commissions_cleanly():
     assert abs(comm["totals"]["total_ventas_contado_bs"] - 28029.0) < 0.05
 
 
+def test_historical_debt_appears_in_receivables_with_channel_flags():
+    """Verifica que una CxC anterior cargada vía /api/cxc/historical-debt aparezca de inmediato
+    en /api/receivables con is_cashea=False, is_historical=True y saldo pendiente exacto."""
+    res_login = client.post("/api/auth/login", json={"username": "master", "password": "master2026*"})
+    assert res_login.status_code == 200
+    headers = {"Authorization": f"Bearer {res_login.json()['access_token']}"}
+
+    doc_num = f"HIST-{int(time.time() * 1000)}"
+    res = client.post("/api/cxc/historical-debt", json={
+        "client_name": "Cliente Saldo Anterior CA",
+        "client_rif": "J-99887766-1",
+        "doc_type": "FACTURA_FISCAL",
+        "doc_number": doc_num,
+        "emission_date": "2025-11-15",
+        "amount_usd": 145.50,
+        "seller_code": "25",
+        "notes": "Factura del sistema anterior"
+    }, headers=headers)
+    assert res.status_code == 200, res.text
+    created_id = res.json()["id"]
+
+    rec = client.get("/api/receivables", headers=headers)
+    assert rec.status_code == 200
+    match = next((r for r in rec.json() if r["id"] == created_id), None)
+    assert match is not None, "La CxC histórica recién creada debe aparecer en /api/receivables"
+    assert match["is_cashea"] is False
+    assert match["is_historical"] is True
+    assert abs(match["pending_balance_usd"] - 145.50) < 0.01
+
+
 if __name__ == "__main__":
     run_financial_regressions()
