@@ -1,3 +1,4 @@
+from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from database import get_db
@@ -8,11 +9,18 @@ router = APIRouter(prefix="/api/audit", tags=["Auditoría y Reportes"])
 
 @router.get("/logs")
 def get_audit_logs(
-    limit: int = 100,
+    limit: int = Query(100, ge=1, le=500),
+    action: Optional[str] = Query(None),
+    username: Optional[str] = Query(None),
     current_user: User = Depends(require_roles(["directivo", "administradora"])),
     db: Session = Depends(get_db)
 ):
-    logs = db.query(AuditLog).order_by(AuditLog.timestamp.desc()).limit(limit).all()
+    q = db.query(AuditLog)
+    if action and action.strip():
+        q = q.filter(AuditLog.action.ilike(f"%{action.strip()}%"))
+    if username and username.strip():
+        q = q.filter(AuditLog.username.ilike(f"%{username.strip()}%"))
+    logs = q.order_by(AuditLog.timestamp.desc()).limit(limit).all()
     return [{
         "id": l.id,
         "timestamp": l.timestamp.isoformat(),

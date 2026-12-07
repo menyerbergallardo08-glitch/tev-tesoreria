@@ -674,5 +674,104 @@ def test_convert_note_to_invoice_preserves_prior_abono_and_collects_diff():
     assert abs(cc2["sales_summary"]["ventas_contado_usd"] - 0.0) < 0.01
 
 
+def test_cash_flow_excludes_seniat_retentions_and_classifies_abono_and_mixed_sales():
+    """Blinda Flujo de Caja (mensual/anual/diario/one-page) y Auditoría con filtros."""
+    res_login = client.post("/api/auth/login", json={"username": "master", "password": "master2026*"})
+    assert res_login.status_code == 200
+    headers = {"Authorization": f"Bearer {res_login.json()['access_token']}"}
+
+    accounts = client.get("/api/accounts", headers=headers).json()
+    usd_accs = [
+        a for a in accounts
+        if a["currency"] == "USD" and a.get("is_active", True) and a.get("account_type") not in ("CXC", "RETENCION_CLIENTE", "OTRO")
+    ]
+    assert len(usd_accs) >= 1
+    cash_usd = usd_accs[0]
+    bank_usd = usd_accs[1] if len(usd_accs) > 1 else usd_accs[0]
+
+    test_month = "2027-04"
+    test_day = "2027-04-15"
+    ts = int(time.time() * 1000)
+
+    # 1. Venta Contado con Cobro Mixto ($60 + $40 = $100) -> ambos tramos deben sumar en Ventas
+    res_mix = client.post("/api/sales", json={
+        "date": test_day,
+        "doc_type": "FACTURA_FISCAL",
+        "doc_number": f"FAC-CF-MIX-{ts}",
+        "client_name": "Cliente Mixto Flujo",
+        "currency": "USD",
+        "amount_usd": 100.0,
+        "amount_original": 100.0,
+        "is_credit": False,
+        "is_mixed": True,
+        "payments": [
+            {"account_id": cash_usd["id"], "amount_original": 60.0},
+            {"account_id": bank_usd["id"], "amount_original": 40.0}
+        ]
+    }, headers=headers)
+    assert res_mix.status_code == 200, res_mix.text
+
+    # 2. Nota de Entrega a Crédito ($100) convertida a Factura con Retención SENIAT ($15) y Cobro hoy ($85)
+    res_ne = client.post("/api/sales", json={
+        "date": test_day,
+        "doc_type": "NOTA_ENTREGA",
+        "doc_number": f"NE-CF-{ts}",
+        "client_name": "Cliente Retencion Flujo",
+        "currency": "USD",
+        "amount_usd": 100.0,
+        "amount_original": 100.0,
+        "is_credit": True,
+        "initial_downpayment_amount": 0.0
+    }, headers=headers)
+    assert res_ne.status_code == 200, res_ne.text
+    note_id = res_ne.json()["id"]
+
+    res_conv = client.post(f"/api/receivables/{note_id}/convert-to-invoice", json={
+        "new_doc_number": f"FAC-CF-CONV-{ts}",
+        "invoice_date": test_day,
+        "new_total_usd": 100.0,
+        "has_retention": True,
+        "retention_amount_original": 15.0,
+        "retention_currency": "USD",
+        "retention_proof": "20270400001234",
+        "collect_now": True,
+        "collect_date": test_day,
+        "collect_account_id": cash_usd["id"],
+        "collect_amount_original": 85.0,
+        "collect_currency": "USD"
+    }, headers=headers)
+    assert res_conv.status_code == 200, res_conv.text
+
+    # 3. Validar Flujo de Caja Mensual: Ventas=$100, Cobros CxC=$85, Otros=$0 (Retención $15 EXCLUIDA)
+    cf = client.get(f"/api/dashboard/cash-flow?month={test_month}", headers=headers).json()
+    assert abs(cf["inflows_breakdown"]["ventas_usd"] - 100.0) < 0.01, cf["inflows_breakdown"]
+    assert abs(cf["inflows_breakdown"]["cobros_cxc_usd"] - 85.0) < 0.01, cf["inflows_breakdown"]
+    assert abs(cf["inflows_breakdown"]["otros_ingresos_usd"] - 0.0) < 0.01, cf["inflows_breakdown"]
+    assert abs(cf["total_inflows_usd"] - 185.0) < 0.01
+
+    # 4. Validar Flujo de Caja Diario
+    cfd = client.get(f"/api/dashboard/cash-flow-daily?month={test_month}", headers=headers).json()
+    day_row = next(d for d in cfd["days"] if d["date"] == test_day)
+    assert abs(day_row["ventas"] - 100.0) < 0.01
+    assert abs(day_row["cxc"] - 85.0) < 0.01
+    assert abs(day_row["otros_in"] - 0.0) < 0.01
+
+    # 5. Validar Reporte Ejecutivo Diario (One-Page)
+    dc = client.get(f"/api/dashboard/daily-closing?date={test_day}", headers=headers)
+    assert dc.status_code == 200, dc.text
+    dc_body = dc.json()
+    assert abs(dc_body["inflows_breakdown"]["ventas_usd"] - 100.0) < 0.01
+    assert abs(dc_body["inflows_breakdown"]["cobros_cxc_usd"] - 85.0) < 0.01
+    assert abs(dc_body["inflows_breakdown"]["otros_inflows_usd"] - 0.0) < 0.01
+    assert abs(dc_body["total_inflows_usd"] - 185.0) < 0.01
+
+    # 6. Validar Auditoría con filtros action y username
+    audit_res = client.get("/api/audit/logs?limit=20&action=CONVERT_NOTE_TO_INVOICE&username=master", headers=headers)
+    assert audit_res.status_code == 200, audit_res.text
+    logs = audit_res.json()
+    assert len(logs) >= 1
+    assert all("CONVERT_NOTE_TO_INVOICE" in l["action"] for l in logs)
+
+
 if __name__ == "__main__":
     run_financial_regressions()

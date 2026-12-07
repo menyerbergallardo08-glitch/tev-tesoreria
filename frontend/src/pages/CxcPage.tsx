@@ -34,7 +34,7 @@ export const CxcPage: React.FC = () => {
   const loadCredits = async () => {
     setLoading(true);
     try {
-      const data = await api.get<CreditRecord[]>('/api/cxc');
+      const data = await api.get<CreditRecord[]>('/api/cxc/debts');
       setCredits(data);
     } catch (e) {
       console.error('Error al cargar CxC:', e);
@@ -61,7 +61,7 @@ export const CxcPage: React.FC = () => {
 
     setSavingHist(true);
     try {
-      await api.post('/api/cxc/historical', {
+      await api.post('/api/cxc/historical-debt', {
         client_name: histClient.trim(),
         client_rif: histRif.trim() || null,
         doc_type: histDocType,

@@ -197,7 +197,7 @@ window.TEVUsersAudit = {
           }
           const token = this.getToken();
           try {
-            const res = await fetch('/api/users/purge-test-users', {
+            const res = await fetch('/api/auth/users/purge-test-users', {
               method: 'POST',
               headers: { 'Authorization': 'Bearer ' + token }
             });
@@ -214,7 +214,7 @@ window.TEVUsersAudit = {
         async loadAuditLogs() {
           const token = this.getToken();
           try {
-            let url = '/api/audit-logs?limit=150';
+            let url = '/api/audit/logs?limit=150';
             if (this.auditFilterAction) url += '&action=' + encodeURIComponent(this.auditFilterAction);
             if (this.auditFilterUser) url += '&username=' + encodeURIComponent(this.auditFilterUser);
             const res = await fetch(url, {

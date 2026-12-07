@@ -498,7 +498,7 @@ def get_accumulated_sales(
             if t.subtype in ["COBRO_CXC", "ABONO_CXC"]:
                 total_abonos_cxc_usd += t.amount_usd
             elif t.subtype == "RETENCION_CLIENTE_CXC":
-                total_retentions_iva_usd += t.amount_usd
+                total_retentions_iva_usd += float(t.tax_retention_amount or t.amount_usd or 0.0)
             elif t.doc_type == "NOTA_ENTREGA":
                 if t.is_credit:
                     not_credito_usd += sale_val
@@ -528,7 +528,7 @@ def get_accumulated_sales(
                 "amount_usd": round(sale_val, 2),
                 "amount_original": round(t.amount_original, 2),
                 "currency": t.currency,
-                "tax_retention_amount": round((t.amount_usd if t.subtype == "RETENCION_CLIENTE_CXC" else (t.tax_retention_amount or 0.0)), 2)
+                "tax_retention_amount": round((float(t.tax_retention_amount or t.amount_usd or 0.0) if t.subtype == "RETENCION_CLIENTE_CXC" else (t.tax_retention_amount or 0.0)), 2)
             })
 
     total_fiscal_iva_usd = fac_contado_usd + fac_credito_usd

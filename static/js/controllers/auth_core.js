@@ -503,10 +503,6 @@ window.TEVAuthCore = {
           }
         },
 
-        openOnePageReport() {
-          this.showOnePageModal = true;
-        },
-
         printReport() {
           window.print();
         },

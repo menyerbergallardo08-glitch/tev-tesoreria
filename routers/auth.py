@@ -216,3 +216,26 @@ def delete_user(
     db.delete(user)
     db.commit()
     return {"success": True, "message": f"Usuario {user.username} eliminado correctamente."}
+
+
+@router.post("/users/purge-test-users")
+def purge_test_users(
+    current_user: User = Depends(require_roles(["directivo"])),
+    db: Session = Depends(get_db)
+):
+    """Elimina cuentas no directivas de prueba preservando al usuario directivo actual y demás directivos."""
+    from core.audit import record_audit
+    targets = db.query(User).filter(
+        User.id != current_user.id,
+        User.role != "directivo"
+    ).all()
+    removed = [u.username for u in targets]
+    for u in targets:
+        db.delete(u)
+    record_audit(db, current_user, "PURGE_TEST_USERS", "User", str(current_user.id), {"removed": removed})
+    db.commit()
+    return {
+        "success": True,
+        "removed_count": len(removed),
+        "message": f"Se eliminaron {len(removed)} cuentas no directivas. Se preservaron las cuentas directivas."
+    }

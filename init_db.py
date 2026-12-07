@@ -9,7 +9,7 @@ if BASE_DIR not in sys.path:
 from database import engine, Base, SessionLocal
 import models
 from models import Branch, CashRegister, User, TreasuryAccount, BudgetCategory, SystemSetting
-import auth
+from core import security as auth
 
 def run_migrations():
     with engine.begin() as conn:

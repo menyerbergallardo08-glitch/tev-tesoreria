@@ -111,10 +111,10 @@ def get_cash_flow(
             "final_balance_usd": round(final_usd, 2)
         })
 
-    # Ingresos Operativos en USD
+    # Ingresos Operativos en USD (solo efectivo real; excluye retenciones SENIAT y cruces virtuales)
     ventas_usd = db.query(func.coalesce(func.sum(Transaction.amount_usd), 0.0)).filter(
         Transaction.movement_type == "INGRESO",
-        Transaction.subtype == "VENTA_DIARIA",
+        Transaction.subtype.in_(["VENTA_DIARIA", "COBRO_MIXTO_VENTA"]),
         Transaction.status != "ANULADO",
         Transaction.date >= start_date,
         Transaction.date <= end_date
@@ -122,7 +122,7 @@ def get_cash_flow(
 
     cobros_cxc_usd = db.query(func.coalesce(func.sum(Transaction.amount_usd), 0.0)).filter(
         Transaction.movement_type == "INGRESO",
-        Transaction.subtype == "COBRO_CXC",
+        Transaction.subtype.in_(["COBRO_CXC", "ABONO_CXC"]),
         Transaction.status != "ANULADO",
         Transaction.date >= start_date,
         Transaction.date <= end_date
@@ -130,7 +130,12 @@ def get_cash_flow(
 
     otros_ingresos_usd = db.query(func.coalesce(func.sum(Transaction.amount_usd), 0.0)).filter(
         Transaction.movement_type == "INGRESO",
-        Transaction.subtype.notin_(["VENTA_DIARIA", "COBRO_CXC", "TRASPASO_ENTRADA"]),
+        Transaction.subtype.notin_([
+            "VENTA_DIARIA", "COBRO_MIXTO_VENTA",
+            "COBRO_CXC", "ABONO_CXC",
+            "TRASPASO_ENTRADA",
+            "RETENCION_CLIENTE_CXC", "CRUCE_NOTA_CREDITO"
+        ]),
         Transaction.status != "ANULADO",
         Transaction.date >= start_date,
         Transaction.date <= end_date
@@ -272,10 +277,10 @@ def get_annual_cash_flow(
         else:
             end_d = datetime.date(year, idx + 1, 1) - datetime.timedelta(days=1)
 
-        # Ingresos
+        # Ingresos (solo efectivo real; excluye retenciones SENIAT y cruces virtuales)
         ventas = db.query(func.coalesce(func.sum(Transaction.amount_usd), 0.0)).filter(
             Transaction.movement_type == "INGRESO",
-            Transaction.subtype == "VENTA_DIARIA",
+            Transaction.subtype.in_(["VENTA_DIARIA", "COBRO_MIXTO_VENTA"]),
             Transaction.status != "ANULADO",
             Transaction.date >= start_d,
             Transaction.date <= end_d
@@ -283,7 +288,7 @@ def get_annual_cash_flow(
 
         cxc = db.query(func.coalesce(func.sum(Transaction.amount_usd), 0.0)).filter(
             Transaction.movement_type == "INGRESO",
-            Transaction.subtype == "COBRO_CXC",
+            Transaction.subtype.in_(["COBRO_CXC", "ABONO_CXC"]),
             Transaction.status != "ANULADO",
             Transaction.date >= start_d,
             Transaction.date <= end_d
@@ -291,7 +296,12 @@ def get_annual_cash_flow(
 
         otros_in = db.query(func.coalesce(func.sum(Transaction.amount_usd), 0.0)).filter(
             Transaction.movement_type == "INGRESO",
-            Transaction.subtype.notin_(["VENTA_DIARIA", "COBRO_CXC", "TRASPASO_ENTRADA"]),
+            Transaction.subtype.notin_([
+                "VENTA_DIARIA", "COBRO_MIXTO_VENTA",
+                "COBRO_CXC", "ABONO_CXC",
+                "TRASPASO_ENTRADA",
+                "RETENCION_CLIENTE_CXC", "CRUCE_NOTA_CREDITO"
+            ]),
             Transaction.status != "ANULADO",
             Transaction.date >= start_d,
             Transaction.date <= end_d
@@ -430,10 +440,12 @@ def get_daily_cash_flow(
         if d_str in days_map:
             days_map[d_str]["count"] += 1
             if t.movement_type == "INGRESO":
-                if t.subtype == "VENTA_DIARIA":
+                if t.subtype in ("RETENCION_CLIENTE_CXC", "CRUCE_NOTA_CREDITO"):
+                    continue
+                if t.subtype in ("VENTA_DIARIA", "COBRO_MIXTO_VENTA"):
                     days_map[d_str]["ventas"] += t.amount_usd
                     tot_ventas += t.amount_usd
-                elif t.subtype == "COBRO_CXC":
+                elif t.subtype in ("COBRO_CXC", "ABONO_CXC"):
                     days_map[d_str]["cxc"] += t.amount_usd
                     tot_cxc += t.amount_usd
                 elif t.subtype == "TRASPASO_ENTRADA":
@@ -825,4 +837,111 @@ def get_director_kpis(
             "invoiced_count": supp_invoiced_count
         },
         "operational_corrections_kpi": operational_corrections_kpi
+    }
+
+
+@router.get("/daily-closing")
+def get_daily_closing_report(
+    date: Optional[str] = Query(None, description="Fecha YYYY-MM-DD"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(["cajera", "administradora", "directivo"]))
+):
+    """Reporte Ejecutivo Diario (One-Page Diario) de Tesorería y Caja."""
+    if date:
+        try:
+            target_date = datetime.date.fromisoformat(date)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Formato de fecha inválido. Use YYYY-MM-DD.")
+    else:
+        target_date = datetime.date.today()
+
+    from core.bcv import resolve_effective_bcv_rate
+    bcv_info = resolve_effective_bcv_rate(db)
+    bcv_rate = float(bcv_info.get("rate") or 881.8769)
+
+    txs = db.query(Transaction).filter(
+        Transaction.date == target_date,
+        Transaction.status != "ANULADO"
+    ).all()
+
+    accounts = db.query(TreasuryAccount).all()
+    acc_map = {a.id: a for a in accounts}
+
+    ventas_usd = 0.0
+    cobros_cxc_usd = 0.0
+    otros_inflows_usd = 0.0
+    pago_proveedores_usd = 0.0
+    gastos_operativos_usd = 0.0
+    otros_outflows_usd = 0.0
+    accounts_summary = {}
+    count_transactions = 0
+
+    for t in txs:
+        acc = acc_map.get(t.account_id)
+        acc_type = (acc.account_type or "").upper() if acc else ""
+        is_virtual = (
+            t.subtype in ("RETENCION_CLIENTE_CXC", "CRUCE_NOTA_CREDITO")
+            or acc_type in ("CXC", "RETENCION_CLIENTE", "OTRO")
+        )
+        if is_virtual:
+            continue
+
+        count_transactions += 1
+        amt_usd = float(t.amount_usd or 0.0)
+        amt_orig = float(t.amount_original or 0.0)
+
+        if t.movement_type == "INGRESO":
+            if t.subtype in ("VENTA_DIARIA", "COBRO_MIXTO_VENTA"):
+                ventas_usd += amt_usd
+            elif t.subtype in ("COBRO_CXC", "ABONO_CXC"):
+                cobros_cxc_usd += amt_usd
+            elif t.subtype != "TRASPASO_ENTRADA":
+                otros_inflows_usd += amt_usd
+        elif t.movement_type == "EGRESO":
+            if t.subtype == "PAGO_PROVEEDOR":
+                pago_proveedores_usd += amt_usd
+            elif t.subtype == "GASTO_OPERATIVO":
+                gastos_operativos_usd += amt_usd
+            elif t.subtype != "TRASPASO_SALIDA":
+                otros_outflows_usd += amt_usd
+
+        if acc:
+            if acc.name not in accounts_summary:
+                accounts_summary[acc.name] = {
+                    "currency": acc.currency,
+                    "ingresos": 0.0,
+                    "egresos": 0.0,
+                    "neto": 0.0
+                }
+            if t.movement_type == "INGRESO":
+                accounts_summary[acc.name]["ingresos"] += amt_orig
+            elif t.movement_type == "EGRESO":
+                accounts_summary[acc.name]["egresos"] += amt_orig
+
+    for summary in accounts_summary.values():
+        summary["ingresos"] = round(summary["ingresos"], 2)
+        summary["egresos"] = round(summary["egresos"], 2)
+        summary["neto"] = round(summary["ingresos"] - summary["egresos"], 2)
+
+    total_inflows_usd = round(ventas_usd + cobros_cxc_usd + otros_inflows_usd, 2)
+    total_outflows_usd = round(pago_proveedores_usd + gastos_operativos_usd + otros_outflows_usd, 2)
+
+    return {
+        "date": target_date.isoformat(),
+        "bcv_rate": bcv_rate,
+        "count_transactions": count_transactions,
+        "total_inflows_usd": total_inflows_usd,
+        "total_outflows_usd": total_outflows_usd,
+        "net_day_usd": round(total_inflows_usd - total_outflows_usd, 2),
+        "inflows_breakdown": {
+            "ventas_usd": round(ventas_usd, 2),
+            "cobros_cxc_usd": round(cobros_cxc_usd, 2),
+            "otros_inflows_usd": round(otros_inflows_usd, 2),
+        },
+        "outflows_breakdown": {
+            "pago_proveedores_usd": round(pago_proveedores_usd, 2),
+            "gastos_operativos_usd": round(gastos_operativos_usd, 2),
+            "otros_outflows_usd": round(otros_outflows_usd, 2),
+        },
+        "accounts_summary": accounts_summary
     }

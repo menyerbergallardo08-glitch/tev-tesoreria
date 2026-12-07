@@ -222,20 +222,33 @@ window.TEVReports = {
         },
 
         async resetSystemDemo() {
-          const pass1 = confirm("⚠️ ATENCIÓN: RESETEO DE PRUEBAS A CERO ⚠️\n\n¿Está seguro de que desea reiniciar la herramienta?\n\n- Se ELIMINARÁN todos los movimientos y gastos de prueba.\n- Los saldos iniciales de todas las cajas volverán a 0.00.\n- Los usuarios, partidas y cuentas se conservarán intactos.");
+          const pass1 = confirm("⚠️ ATENCIÓN: RESETEO DE PRUEBAS A CERO ⚠️\n\n¿Está seguro de que desea reiniciar la herramienta?\n\n- Se ELIMINARÁN todos los movimientos, cierres y gastos operativos.\n- Los usuarios, partidas y cuentas se conservarán intactos.");
           if (!pass1) return;
 
-          const pass2 = prompt("🔒 CONFIRMACIÓN DE SEGURIDAD (DIRECCIÓN):\nEscriba la palabra 'RESETEAR' para confirmar la limpieza:");
-          if (pass2 !== 'RESETEAR') {
+          const pass2 = prompt("🔒 CONFIRMACIÓN DE SEGURIDAD (DIRECCIÓN):\nEscriba exactamente 'CONFIRMAR-PURGA-TEV' para confirmar la limpieza:");
+          if (pass2 !== 'CONFIRMAR-PURGA-TEV') {
             this.showToast('warning', 'Operación Cancelada', 'No se realizaron cambios en la base de datos.');
+            return;
+          }
+
+          const masterKey = prompt("🔑 CLAVE MAESTRA DE GOBERNANZA:\nIngrese la clave maestra del sistema para autorizar la purga:");
+          if (!masterKey) {
+            this.showToast('warning', 'Operación Cancelada', 'Se requiere la clave maestra.');
             return;
           }
 
           const token = this.getToken();
           try {
-            const res = await fetch('/api/admin/reset-system-demo', {
+            const res = await fetch('/api/system/clean-slate', {
               method: 'POST',
-              headers: { 'Authorization': 'Bearer ' + token }
+              headers: {
+                'Authorization': 'Bearer ' + token,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({
+                master_key: masterKey,
+                confirmation_phrase: 'CONFIRMAR-PURGA-TEV'
+              })
             });
             const data = await res.json();
             if (!res.ok) throw new Error(data.detail || 'Error al resetear');

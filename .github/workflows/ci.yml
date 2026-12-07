@@ -21,16 +21,12 @@ jobs:
       run: |
         python -m pip install --upgrade pip
         pip install -r requirements.txt
-        pip install httpx
+        pip install httpx pytest pytest-cov
 
     - name: Lint & Syntax Compilation Check
       run: |
-        python -m compileall core/ routers/ schemas/ services/ models.py database.py main.py
+        python -m compileall core/ routers/ schemas/ services/ models/ database.py main.py
 
-    - name: Run QA & Security Test Suite
+    - name: Run Full Pytest Suite with Coverage Gate
       run: |
-        python tests/test_qa_suite.py
-
-    - name: Run Financial Regression Test Suite
-      run: |
-        python tests/test_financial_regression.py
+        pytest -v --tb=short

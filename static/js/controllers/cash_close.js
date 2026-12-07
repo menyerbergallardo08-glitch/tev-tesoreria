@@ -375,31 +375,6 @@ window.TEVCashClose = {
           window.print();
         },
 
-        async openOnePageReport() {
-          this.showOnePageModal = true;
-          this.onePageMode = 'mensual';
-          if (!this.onePageDate) {
-            this.onePageDate = new Date().toISOString().split('T')[0];
-          }
-          await this.loadDailyOnePage();
-        },
-
-        async loadDailyOnePage() {
-          try {
-            const token = this.getToken();
-            const res = await fetch('/api/dashboard/daily-closing?date=' + this.onePageDate, {
-              headers: { 'Authorization': 'Bearer ' + token }
-            });
-            if (res.ok) {
-              this.dailyOnePageData = await res.json();
-            }
-          } catch(e) { console.error(e); }
-        },
-
-        printArqueo() {
-          this.showArqueoReceiptModal = true;
-        },
-
         printArqueoVES() {
           window.print();
         },
