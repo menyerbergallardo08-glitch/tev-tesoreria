@@ -773,5 +773,52 @@ def test_cash_flow_excludes_seniat_retentions_and_classifies_abono_and_mixed_sal
     assert all("CONVERT_NOTE_TO_INVOICE" in l["action"] for l in logs)
 
 
+def test_commissions_usd_residuals_convert_to_bs_at_bcv_rate():
+    """Verifica que las comisiones liquiden billetes enteros USD y pasen el residual decimal a Bs. a tasa BCV."""
+    res_login = client.post("/api/auth/login", json={"username": "master", "password": "master2026*"})
+    assert res_login.status_code == 200
+    headers = {"Authorization": f"Bearer {res_login.json()['access_token']}"}
+
+    accounts = client.get("/api/accounts", headers=headers).json()
+    usd_acc = next(a for a in accounts if a["currency"] == "USD" and a.get("is_active", True) and a.get("account_type") not in ("CXC", "RETENCION_CLIENTE", "OTRO"))
+
+    test_day = "2027-05-10"
+    ts = int(time.time() * 1000)
+
+    # Venta de Henry (#33, 1%) por $2,491.80 -> comisión exacta $24.92 -> $24 enteros + $0.92 residual a Bs.
+    res_sale = client.post("/api/sales", json={
+        "date": test_day,
+        "doc_type": "FACTURA_FISCAL",
+        "doc_number": f"FAC-COM-RES-{ts}",
+        "client_name": "Cliente Residual USD",
+        "currency": "USD",
+        "amount_usd": 2491.80,
+        "amount_original": 2491.80,
+        "account_id": usd_acc["id"],
+        "is_credit": False,
+        "seller_code": "33"
+    }, headers=headers)
+    assert res_sale.status_code == 200, res_sale.text
+
+    comm = client.get(f"/api/commissions?start_date={test_day}&end_date={test_day}", headers=headers)
+    assert comm.status_code == 200, comm.text
+    body = comm.json()
+    rate = body["totals"]["bcv_rate_applied"]
+    assert rate > 1.0
+
+    henry = next(s for s in body["sellers"] if s["code"] == "33")
+    assert abs(henry["comision_directa_usd"] - 24.92) < 0.01
+    assert henry["pago_efectivo_usd"] == 24
+    assert abs(henry["residual_usd"] - 0.92) < 0.01
+    assert abs(henry["residual_bs"] - round(0.92 * rate, 2)) < 0.02
+    assert abs(henry["pago_efectivo_bs"] - round(henry["comision_directa_bs"] + henry["residual_bs"], 2)) < 0.02
+
+    coord = body["coordination_detail"]
+    assert coord["pago_efectivo_usd"] == 24
+    assert abs(coord["residual_usd"] - 0.92) < 0.01
+    assert body["totals"]["total_pago_efectivo_usd"] == 48
+    assert abs(body["totals"]["total_residual_usd"] - 1.84) < 0.01
+
+
 if __name__ == "__main__":
     run_financial_regressions()

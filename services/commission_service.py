@@ -153,6 +153,20 @@ def calculate_commissions(db: Session, start_date: datetime.date, end_date: date
                 else:
                     target["devoluciones_usd"] += dev_usd
 
+    # Resolver tasa BCV activa para conversión de residuales decimales USD -> Bs.
+    import math
+    from core.bcv import resolve_effective_bcv_rate
+    bcv_rate_applied = float((resolve_effective_bcv_rate(db) or {}).get("rate") or 881.8769)
+
+    def _split_usd_residual(comm_usd: float, comm_bs: float) -> tuple:
+        c_usd = max(0.0, round(float(comm_usd or 0.0), 2))
+        c_bs = max(0.0, round(float(comm_bs or 0.0), 2))
+        usd_int = int(math.floor(c_usd))
+        res_usd = round(c_usd - usd_int, 2)
+        res_bs = round(res_usd * bcv_rate_applied, 2)
+        pay_bs = round(c_bs + res_bs, 2)
+        return usd_int, res_usd, res_bs, pay_bs
+
     # Calcular Bases Netas y Comisiones Individuales
     team_coordination_base_bs = 0.0
     team_coordination_base_usd = 0.0
@@ -172,6 +186,13 @@ def calculate_commissions(db: Session, start_date: datetime.date, end_date: date
         s["base_neta_usd"] = max(0.0, round(s["ventas_contado_usd"] + s["cxc_cobradas_usd"] - s["devoluciones_usd"], 2))
         s["base_neta_cobrada_usd"] = s["base_neta_usd"] # Retrocompatibilidad
         s["comision_directa_usd"] = round(s["base_neta_usd"] * s["rate"], 2)
+
+        # Liquidación práctica: billetes enteros USD + residual centavos USD convertido a Bs.
+        p_usd, r_usd, r_bs, p_bs = _split_usd_residual(s["comision_directa_usd"], s["comision_directa_bs"])
+        s["pago_efectivo_usd"] = p_usd
+        s["residual_usd"] = r_usd
+        s["residual_bs"] = r_bs
+        s["pago_efectivo_bs"] = p_bs
 
         # Desempeño Comercial ($)
         s["ventas_comerciales_contado_usd"] = round(s["ventas_comerciales_contado_usd"], 2)
@@ -207,7 +228,13 @@ def calculate_commissions(db: Session, start_date: datetime.date, end_date: date
         unassigned["ventas_totales_usd"] = max(0.0, round(
             unassigned["ventas_comerciales_contado_usd"] + unassigned["ventas_comerciales_credito_usd"] - unassigned["ventas_comerciales_devolucion_usd"], 2
         ))
+        unassigned["pago_efectivo_usd"] = 0
+        unassigned["residual_usd"] = 0.0
+        unassigned["residual_bs"] = 0.0
+        unassigned["pago_efectivo_bs"] = 0.0
         sellers_list.append(unassigned)
+
+    coord_pay_usd, coord_res_usd, coord_res_bs, coord_pay_bs = _split_usd_residual(coordination_bonus_usd, coordination_bonus_bs)
 
     # Totales de Liquidación
     total_contado_bs = round(sum(s["ventas_contado_bs"] for s in sellers_list), 2)
@@ -221,6 +248,11 @@ def calculate_commissions(db: Session, start_date: datetime.date, end_date: date
     total_dev_usd = round(sum(s["devoluciones_usd"] for s in sellers_list), 2)
     total_base_usd = round(sum(s["base_neta_usd"] for s in sellers_list), 2)
     total_comisiones_usd = round(sum(s["comision_total_usd"] for s in sellers_list), 2)
+
+    total_pago_efectivo_usd = int(sum(s.get("pago_efectivo_usd", 0) for s in sellers_list) + coord_pay_usd)
+    total_residual_usd = round(sum(s.get("residual_usd", 0.0) for s in sellers_list) + coord_res_usd, 2)
+    total_residual_bs = round(sum(s.get("residual_bs", 0.0) for s in sellers_list) + coord_res_bs, 2)
+    total_pago_efectivo_bs = round(sum(s.get("pago_efectivo_bs", 0.0) for s in sellers_list) + coord_pay_bs, 2)
 
     # Detalle del Coordinador de Ventas (sin nombres personales)
     coordination_detail = {
@@ -239,7 +271,11 @@ def calculate_commissions(db: Session, start_date: datetime.date, end_date: date
         "team_base_bs": team_coordination_base_bs,
         "team_base_usd": team_coordination_base_usd,
         "coordination_bonus_bs": coordination_bonus_bs,
-        "coordination_bonus_usd": coordination_bonus_usd
+        "coordination_bonus_usd": coordination_bonus_usd,
+        "pago_efectivo_usd": coord_pay_usd,
+        "residual_usd": coord_res_usd,
+        "residual_bs": coord_res_bs,
+        "pago_efectivo_bs": coord_pay_bs
     }
 
     # Desempeño Comercial: Ranking y Total de Ventas en $ (Hoja GRAFICO DE VENTAS)
@@ -285,6 +321,12 @@ def calculate_commissions(db: Session, start_date: datetime.date, end_date: date
             "total_devoluciones_usd": total_dev_usd,
             "total_base_neta_usd": total_base_usd,
             "total_comisiones_a_pagar_usd": total_comisiones_usd,
+            # Liquidación Práctica (Billetes enteros USD + Residuales USD convertidos a Bs. a tasa BCV)
+            "bcv_rate_applied": round(bcv_rate_applied, 4),
+            "total_pago_efectivo_usd": total_pago_efectivo_usd,
+            "total_residual_usd": total_residual_usd,
+            "total_residual_bs": total_residual_bs,
+            "total_pago_efectivo_bs": total_pago_efectivo_bs,
             # Total Ventas Comerciales
             "total_ventas_comerciales_usd": total_empresa_ventas_usd
         }

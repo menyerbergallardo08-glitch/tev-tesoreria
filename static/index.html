@@ -3181,18 +3181,22 @@
 
           <!-- 4 Tarjetas Métricas Bimoneda -->
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <!-- Comisiones a Pagar en Bolívares -->
+            <!-- Comisiones a Pagar en Bolívares (incluye residuales USD a tasa BCV) -->
             <div class="bg-gradient-to-br from-blue-700 to-indigo-800 text-white p-5 rounded-3xl shadow-md">
-              <p class="text-xs font-bold text-blue-200">🇻🇪 Total Comisiones a Liquidar (Bs.):</p>
-              <p class="text-2xl font-black text-white mt-1" x-text="'Bs. ' + formatNumber(commissionsData?.totals?.total_comisiones_a_pagar_bs || 0)"></p>
-              <p class="text-[10px] text-blue-300 mt-0.5">Calculadas sobre cobranzas en Bolívares</p>
+              <p class="text-xs font-bold text-blue-200">🇻🇪 Total a Pagar en Bolívares (Bs.):</p>
+              <p class="text-2xl font-black text-white mt-1" x-text="'Bs. ' + formatNumber(commissionsData?.totals?.total_pago_efectivo_bs ?? commissionsData?.totals?.total_comisiones_a_pagar_bs ?? 0)"></p>
+              <p class="text-[10px] text-blue-200 mt-0.5"
+                 x-show="(commissionsData?.totals?.total_residual_usd || 0) > 0"
+                 x-text="'Incluye residuales $' + formatNumber(commissionsData?.totals?.total_residual_usd || 0) + ' × Bs.' + formatNumber(commissionsData?.totals?.bcv_rate_applied || bcvRate) + ' = +Bs. ' + formatNumber(commissionsData?.totals?.total_residual_bs || 0)"></p>
+              <p class="text-[10px] text-blue-300 mt-0.5" x-show="!(commissionsData?.totals?.total_residual_usd > 0)">Calculadas sobre cobranzas en Bolívares</p>
             </div>
 
-            <!-- Comisiones a Pagar en Dólares -->
+            <!-- Comisiones a Pagar en Dólares (billetes enteros) -->
             <div class="bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-5 rounded-3xl shadow-md">
-              <p class="text-xs font-bold text-emerald-100">💵 Total Comisiones a Liquidar ($ USD):</p>
-              <p class="text-2xl font-black text-white mt-1" x-text="'$' + formatNumber(commissionsData?.totals?.total_comisiones_a_pagar_usd || 0)"></p>
-              <p class="text-[10px] text-emerald-200 mt-0.5">Calculadas sobre cobranzas en Dólares</p>
+              <p class="text-xs font-bold text-emerald-100">💵 Total a Pagar Efectivo ($ USD):</p>
+              <p class="text-2xl font-black text-white mt-1" x-text="'$' + (commissionsData?.totals?.total_pago_efectivo_usd ?? Math.floor(commissionsData?.totals?.total_comisiones_a_pagar_usd || 0)).toLocaleString('es-VE')"></p>
+              <p class="text-[10px] text-emerald-200 mt-0.5"
+                 x-text="'Exacto: $' + formatNumber(commissionsData?.totals?.total_comisiones_a_pagar_usd || 0) + ' (residual $' + formatNumber(commissionsData?.totals?.total_residual_usd || 0) + ' pasa a Bs.)'"></p>
             </div>
 
             <!-- Base Cobrada en Bolívares -->
@@ -3267,9 +3271,14 @@
                       </td>
                       <td class="p-3.5 text-right font-black text-emerald-950 bg-emerald-100/30" x-text="'$' + formatNumber(s.comision_directa_usd || 0)"></td>
 
-                      <!-- Totales Liquidación por Vendedor -->
-                      <td class="p-3.5 text-right font-black text-blue-950 bg-amber-50/40" x-text="'Bs. ' + formatNumber(s.comision_directa_bs || 0)"></td>
-                      <td class="p-3.5 text-right font-black text-emerald-950 bg-amber-100/40" x-text="'$' + formatNumber(s.comision_directa_usd || 0)"></td>
+                      <!-- Totales Liquidación por Vendedor (Billetes enteros USD + Residual a Bs.) -->
+                      <td class="p-3.5 text-right bg-amber-50/40">
+                        <div class="font-black text-blue-950" x-text="'Bs. ' + formatNumber(s.pago_efectivo_bs ?? s.comision_directa_bs ?? 0)"></div>
+                        <div x-show="(s.residual_usd || 0) > 0" class="text-[10px] text-amber-800 font-bold"
+                             x-text="'+$' + formatNumber(s.residual_usd || 0) + ' → +Bs. ' + formatNumber(s.residual_bs || 0)"></div>
+                      </td>
+                      <td class="p-3.5 text-right font-black text-emerald-950 bg-amber-100/40"
+                          x-text="'$' + (s.pago_efectivo_usd ?? Math.floor(s.comision_directa_usd || 0)).toLocaleString('es-VE')"></td>
                     </tr>
                   </template>
 
@@ -3293,9 +3302,14 @@
                     <td class="p-3.5 text-right font-bold text-emerald-950" x-text="'$' + formatNumber(commissionsData?.coordination_detail?.team_base_usd || 0)"></td>
                     <td class="p-3.5 text-right font-black text-emerald-950" x-text="'$' + formatNumber(commissionsData?.coordination_detail?.coordination_bonus_usd || 0)"></td>
 
-                    <!-- Total Liquidación Coordinador -->
-                    <td class="p-3.5 text-right font-black text-base text-blue-950 bg-amber-200/50" x-text="'Bs. ' + formatNumber(commissionsData?.coordination_detail?.coordination_bonus_bs || 0)"></td>
-                    <td class="p-3.5 text-right font-black text-base text-emerald-950 bg-amber-200/80" x-text="'$' + formatNumber(commissionsData?.coordination_detail?.coordination_bonus_usd || 0)"></td>
+                    <!-- Total Liquidación Coordinador (Billetes enteros USD + Residual a Bs.) -->
+                    <td class="p-3.5 text-right bg-amber-200/50">
+                      <div class="font-black text-base text-blue-950" x-text="'Bs. ' + formatNumber(commissionsData?.coordination_detail?.pago_efectivo_bs ?? commissionsData?.coordination_detail?.coordination_bonus_bs ?? 0)"></div>
+                      <div x-show="(commissionsData?.coordination_detail?.residual_usd || 0) > 0" class="text-[10px] text-amber-900 font-bold"
+                           x-text="'+$' + formatNumber(commissionsData?.coordination_detail?.residual_usd || 0) + ' → +Bs. ' + formatNumber(commissionsData?.coordination_detail?.residual_bs || 0)"></div>
+                    </td>
+                    <td class="p-3.5 text-right font-black text-base text-emerald-950 bg-amber-200/80"
+                        x-text="'$' + (commissionsData?.coordination_detail?.pago_efectivo_usd ?? Math.floor(commissionsData?.coordination_detail?.coordination_bonus_usd || 0)).toLocaleString('es-VE')"></td>
                   </tr>
 
                   <tr x-show="!commissionsData?.sellers || commissionsData.sellers.length === 0">
@@ -3311,8 +3325,13 @@
                     <td class="p-4 text-right text-blue-200" x-text="'Bs. ' + formatNumber((commissionsData?.totals?.total_comisiones_a_pagar_bs || 0) - (commissionsData?.coordination_detail?.coordination_bonus_bs || 0))"></td>
                     <td class="p-4 text-right text-emerald-200" x-text="'$' + formatNumber(commissionsData?.totals?.total_base_neta_usd || 0)"></td>
                     <td class="p-4 text-right text-emerald-200" x-text="'$' + formatNumber((commissionsData?.totals?.total_comisiones_a_pagar_usd || 0) - (commissionsData?.coordination_detail?.coordination_bonus_usd || 0))"></td>
-                    <td class="p-4 text-right text-sm text-yellow-300 bg-slate-800" x-text="'Bs. ' + formatNumber(commissionsData?.totals?.total_comisiones_a_pagar_bs || 0)"></td>
-                    <td class="p-4 text-right text-sm text-emerald-300 bg-slate-800" x-text="'$' + formatNumber(commissionsData?.totals?.total_comisiones_a_pagar_usd || 0)"></td>
+                    <td class="p-4 text-right bg-slate-800">
+                      <div class="text-sm text-yellow-300" x-text="'Bs. ' + formatNumber(commissionsData?.totals?.total_pago_efectivo_bs ?? commissionsData?.totals?.total_comisiones_a_pagar_bs ?? 0)"></div>
+                      <div x-show="(commissionsData?.totals?.total_residual_usd || 0) > 0" class="text-[10px] text-slate-300 font-semibold"
+                           x-text="'Incl. +$' + formatNumber(commissionsData?.totals?.total_residual_usd || 0) + ' (Bs. ' + formatNumber(commissionsData?.totals?.total_residual_bs || 0) + ')'"></div>
+                    </td>
+                    <td class="p-4 text-right text-sm text-emerald-300 bg-slate-800"
+                        x-text="'$' + (commissionsData?.totals?.total_pago_efectivo_usd ?? Math.floor(commissionsData?.totals?.total_comisiones_a_pagar_usd || 0)).toLocaleString('es-VE')"></td>
                   </tr>
                 </tfoot>
               </table>
