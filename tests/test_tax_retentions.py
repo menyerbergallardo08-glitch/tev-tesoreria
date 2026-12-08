@@ -78,3 +78,19 @@ def test_expense_with_seniat_retention_and_cash_flow():
 
     finally:
         db.close()
+
+
+def test_islr_accepts_short_profit_payment_number_while_iva_requires_14_digits():
+    import pytest
+    from fastapi import HTTPException
+    from core.seniat import validate_and_format_retention_proof
+
+    # ISLR (Decreto 1.808): acepta N° de pago corto de Profit Plus (ej. 3324 o ISLR-3324)
+    assert validate_and_format_retention_proof("3324", 10.0, retention_type="ISLR") == "3324"
+    assert validate_and_format_retention_proof("ISLR-3324", 10.0) == "ISLR-3324"
+
+    # IVA (Providencia 0049): sigue exigiendo 14 dígitos
+    assert validate_and_format_retention_proof("20261200003324", 10.0, retention_type="IVA") == "20261200003324"
+    with pytest.raises(HTTPException) as exc_info:
+        validate_and_format_retention_proof("3324", 10.0, retention_type="IVA")
+    assert exc_info.value.status_code == 400

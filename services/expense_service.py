@@ -9,10 +9,16 @@ from core.audit import record_audit
 def create_expense_transaction(db: Session, user: User, data, ip_address: str = "") -> Transaction:
     expense_date = datetime.datetime.strptime(data.date, "%Y-%m-%d").date()
 
-    # Validación de Retención SENIAT
+    # Validación de Retención SENIAT (IVA: 14 dígitos | ISLR: acepta N° Pago Profit ej. 3324)
     formatted_proof = None
     if data.tax_retention_proof or (data.tax_retention_amount and data.tax_retention_amount > 0):
-        formatted_proof = validate_and_format_retention_proof(data.tax_retention_proof, data.tax_retention_amount)
+        desc_upper = (getattr(data, 'description', '') or '').upper()
+        ret_type_hint = "ISLR" if ("ISLR" in desc_upper and "RET. IVA: 0" in desc_upper) else None
+        formatted_proof = validate_and_format_retention_proof(
+            data.tax_retention_proof,
+            data.tax_retention_amount,
+            retention_type=ret_type_hint
+        )
 
     # Bloqueo Pesimista en Cuenta de Egreso
     account = db.query(TreasuryAccount).filter(TreasuryAccount.id == data.account_id).with_for_update().first()

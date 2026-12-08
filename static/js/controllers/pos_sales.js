@@ -67,11 +67,19 @@ window.TEVPosSales = {
           }
         },
 
-        getRetentionValidationStatus(proof) {
+        getRetentionValidationStatus(proof, retType) {
+          const isIslr = (retType && String(retType).toUpperCase().includes('ISLR'))
+            || (proof && /^(ISLR|PAG)/i.test(proof.trim()));
           if (!proof || !proof.trim()) {
-            return { valid: false, message: 'Estructura oficial SENIAT: AAAAMM + 8 dígitos (ej: 20260900000001)' };
+            return {
+              valid: false,
+              message: isIslr
+                ? 'ISLR (Decreto 1.808): Ingrese el N° de Pago o Comprobante de Profit (ej: 3324 o ISLR-3324)'
+                : 'IVA (Providencia 0049): 14 dígitos AAAAMMCCCCCCCC | ISLR: ej. ISLR-3324'
+            };
           }
-          let clean = proof.replace(/\D/g, '');
+          let trimmed = proof.trim();
+          let clean = trimmed.replace(/\D/g, '');
           if (clean.length === 14) {
             let yr = parseInt(clean.substring(0, 4), 10);
             let mo = parseInt(clean.substring(4, 6), 10);
@@ -80,7 +88,10 @@ window.TEVPosSales = {
             if (mo < 1 || mo > 12) return { valid: false, message: `Mes ${mo} inválido (debe ser 01 a 12)` };
             return { valid: true, message: `✓ Comprobante Válido: Año ${yr} | Mes ${mo.toString().padStart(2, '0')} | N° ${seq}` };
           }
-          return { valid: false, message: `${clean.length}/14 dígitos ingresados (Faltan ${14 - clean.length} dígitos para cumplir Providencia SNAT/2015/0049)` };
+          if (isIslr && clean.length >= 1 && trimmed.length <= 24) {
+            return { valid: true, message: `✓ Comprobante ISLR válido (Decreto 1.808 — Ref: ${trimmed.toUpperCase()})` };
+          }
+          return { valid: false, message: `${clean.length}/14 dígitos (IVA exige 14 dígitos; si es ISLR escriba ISLR-XXXX o elija preset ISLR)` };
         },
 
         applyRetentionPreset(type) {
@@ -92,15 +103,19 @@ window.TEVPosSales = {
           const base = total / 1.16;
           const iva = base * 0.16;
           if (type === '75_IVA') {
+            this.liveSaleForm.retention_type = 'IVA';
             this.liveSaleForm.tax_retention_amount = parseFloat((iva * 0.75).toFixed(2));
             this.showToast('info', 'Retención Aplicada', `75% del IVA: $${this.liveSaleForm.tax_retention_amount.toFixed(2)} USD`);
           } else if (type === '100_IVA') {
+            this.liveSaleForm.retention_type = 'IVA';
             this.liveSaleForm.tax_retention_amount = parseFloat((iva * 1.00).toFixed(2));
             this.showToast('info', 'Retención Aplicada', `100% del IVA: $${this.liveSaleForm.tax_retention_amount.toFixed(2)} USD`);
           } else if (type === '2_ISLR') {
+            this.liveSaleForm.retention_type = 'ISLR';
             this.liveSaleForm.tax_retention_amount = parseFloat((base * 0.02).toFixed(2));
             this.showToast('info', 'Retención Aplicada', `2% ISLR sobre Base: $${this.liveSaleForm.tax_retention_amount.toFixed(2)} USD`);
           } else if (type === '5_ISLR') {
+            this.liveSaleForm.retention_type = 'ISLR';
             this.liveSaleForm.tax_retention_amount = parseFloat((base * 0.05).toFixed(2));
             this.showToast('info', 'Retención Aplicada', `5% ISLR sobre Base: $${this.liveSaleForm.tax_retention_amount.toFixed(2)} USD`);
           }
@@ -297,7 +312,7 @@ window.TEVPosSales = {
               this.isSubmittingSale = false;
               return;
             }
-            const status = this.getRetentionValidationStatus(proofVal);
+            const status = this.getRetentionValidationStatus(proofVal, this.liveSaleForm.retention_type);
             if (!status.valid) {
               this.showToast('error', 'Comprobante Inválido', status.message || 'El comprobante debe tener exactamente 14 dígitos (AAAAMM00000000).');
               this.isSubmittingSale = false;

@@ -449,8 +449,12 @@ def process_cxc_payment(db: Session, user: User, data, ip_address: str = "") -> 
         effective_seller_name = SELLERS_MAP.get(effective_seller_code, effective_seller_name or f"Vendedor {effective_seller_code}")
 
     if pay_type == 'RETENCION':
-        # Validación comprobante SENIAT (14 dígitos)
-        formatted_proof = validate_and_format_retention_proof(data.retention_proof, payment_amount)
+        # Validación comprobante SENIAT (IVA: 14 dígitos | ISLR: acepta N° Pago Profit)
+        formatted_proof = validate_and_format_retention_proof(
+            data.retention_proof,
+            payment_amount,
+            retention_type=getattr(data, 'retention_type', None)
+        )
         ret_type_label = data.retention_type or "IVA/ISLR"
         
         abono_tx = Transaction(
