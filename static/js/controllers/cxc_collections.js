@@ -239,6 +239,21 @@ window.TEVCxcCollections = {
               this.historicalDebtForm.collect_exchange_rate = this.bcvRate || '';
             }
           }
+          this.onHistoricalCurrencyChange();
+        },
+
+        onHistoricalCurrencyChange() {
+          const f = this.historicalDebtForm || {};
+          const usdAmt = parseFloat(String(f.amount_usd || '').replace(',', '.')) || 0;
+          if (usdAmt <= 0) return;
+          if ((f.collect_currency || 'USD') === 'VES') {
+            const rate = parseFloat(String(f.collect_exchange_rate || this.bcvRate || 0).replace(',', '.')) || 0;
+            if (rate > 1) {
+              this.historicalDebtForm.collect_amount_original = (usdAmt * rate).toFixed(2);
+            }
+          } else {
+            this.historicalDebtForm.collect_amount_original = usdAmt.toFixed(2);
+          }
         },
 
         async submitHistoricalDebt() {
