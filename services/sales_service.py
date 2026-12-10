@@ -173,7 +173,7 @@ def create_sale_transaction(db: Session, user: User, data, ip_address: str = "")
         raise HTTPException(status_code=400, detail="El monto de la venta debe ser mayor a 0.00.")
 
     if not clean_doc:
-        recent_cutoff = datetime.datetime.utcnow() - datetime.timedelta(seconds=5)
+        recent_cutoff = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - datetime.timedelta(seconds=5)
         burst_dup = db.query(Transaction).filter(
             Transaction.movement_type == 'INGRESO',
             Transaction.subtype == 'VENTA_DIARIA',

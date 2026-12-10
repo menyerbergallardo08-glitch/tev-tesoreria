@@ -264,7 +264,7 @@ def create_transaction(
     mov_type = "TRASPASO" if tx_in.movement_type == "TRANSFERENCIA" else tx_in.movement_type
 
     # Control anti-doble clic / ráfaga (< 4 segundos para mismo usuario, cuenta y monto)
-    recent_cutoff = datetime.datetime.utcnow() - datetime.timedelta(seconds=4)
+    recent_cutoff = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - datetime.timedelta(seconds=4)
     burst_dup = db.query(Transaction).filter(
         Transaction.account_id == account.id,
         Transaction.movement_type == mov_type,

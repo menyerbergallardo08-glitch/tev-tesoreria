@@ -1,7 +1,7 @@
-import datetime
 from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import relationship
 from database import Base
+from models.base import utc_now
 
 class Branch(Base):
     __tablename__ = 'branches'
@@ -12,7 +12,7 @@ class Branch(Base):
     address = Column(String(255), default='')
     phone = Column(String(50), default='')
     is_active = Column(Boolean, default=True)
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
 
     cash_registers = relationship('CashRegister', back_populates='branch')
     transactions = relationship('Transaction', back_populates='branch')
@@ -27,7 +27,7 @@ class CashRegister(Base):
     code = Column(String(20), nullable=False)
     name = Column(String(100), nullable=False)
     is_active = Column(Boolean, default=True)
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
 
     branch = relationship('Branch', back_populates='cash_registers')
     transactions = relationship('Transaction', back_populates='cash_register')

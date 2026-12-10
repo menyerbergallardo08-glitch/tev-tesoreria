@@ -1,7 +1,7 @@
-import datetime
 from sqlalchemy import Column, Integer, String, Numeric, Boolean, DateTime, Text
 from sqlalchemy.orm import relationship
 from database import Base
+from models.base import utc_now
 
 MONEY_TYPE = Numeric(18, 4, asdecimal=False)
 
@@ -26,4 +26,4 @@ class Supplier(Base):
     phone = Column(String(50), nullable=True)
     bank_details = Column(Text, default='')
     is_active = Column(Boolean, default=True)
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)

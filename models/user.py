@@ -1,7 +1,7 @@
-import datetime
 from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey
 from sqlalchemy.orm import relationship
 from database import Base
+from models.base import utc_now
 
 class User(Base):
     __tablename__ = 'users'
@@ -13,7 +13,7 @@ class User(Base):
     role = Column(String(20), nullable=False, default='cajera')  # 'cajera', 'administradora', 'directivo'
     branch_id = Column(Integer, ForeignKey('branches.id'), nullable=True)
     is_active = Column(Boolean, default=True)
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
 
     transactions_created = relationship('Transaction', foreign_keys='Transaction.created_by_id', back_populates='creator')
     transactions_verified = relationship('Transaction', foreign_keys='Transaction.verified_by_id', back_populates='verifier')

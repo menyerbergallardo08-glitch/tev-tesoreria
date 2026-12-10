@@ -5,6 +5,7 @@ from sqlalchemy import Column, Integer, String, Numeric, Boolean, DateTime, Date
 MONEY_TYPE = Numeric(18, 4, asdecimal=False)
 from sqlalchemy.orm import relationship
 from database import Base
+from models.base import utc_now
 
 class TransactionType(str, Enum):
     INGRESO = "INGRESO"
@@ -32,7 +33,7 @@ class Transaction(Base):
     branch_id = Column(Integer, ForeignKey('branches.id'), nullable=True)
     cash_register_id = Column(Integer, ForeignKey('cash_registers.id'), nullable=True)
     date = Column(Date, nullable=False, index=True)
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
     
     # 'INGRESO', 'EGRESO', 'TRASPASO'
     movement_type = Column(String(20), nullable=False, index=True)

@@ -1,7 +1,7 @@
-import datetime
 from sqlalchemy import Column, Integer, String, Numeric, DateTime, Date, ForeignKey, Text
 from sqlalchemy.orm import relationship
 from database import Base
+from models.base import utc_now
 
 MONEY_TYPE = Numeric(18, 4, asdecimal=False)
 
@@ -12,7 +12,7 @@ class DailyCashClose(Base):
     branch_id = Column(Integer, ForeignKey('branches.id'), nullable=True)
     cash_register_id = Column(Integer, ForeignKey('cash_registers.id'), nullable=True)
     date = Column(Date, unique=True, nullable=False, index=True)
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
     cajero_name = Column(String(100), nullable=False)
     verified_by = Column(String(100), default='Administración')
     status = Column(String(20), default='CUADRADO')
