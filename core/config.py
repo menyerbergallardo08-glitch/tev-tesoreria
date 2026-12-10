@@ -4,7 +4,7 @@ from typing import List
 ENVIRONMENT = os.environ.get('ENVIRONMENT', 'development').lower()
 IS_PRODUCTION = ENVIRONMENT == 'production'
 IS_STAGING = ENVIRONMENT == 'staging'
-APP_VERSION = os.environ.get('APP_VERSION', '2.6.25')
+APP_VERSION = os.environ.get('APP_VERSION', '2.6.26')
 
 # Parámetros Institucionales (White-Label / Multi-Empresa)
 COMPANY_NAME = os.environ.get('COMPANY_NAME', 'Todo Eléctrico Valencia, C.A.')

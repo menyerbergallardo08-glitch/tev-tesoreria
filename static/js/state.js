@@ -119,6 +119,7 @@ window.TEVState = {
         editingTxForm: {
           date: '',
           invoice_date: '',
+          subtype: '',
           beneficiary: '',
           doc_type: 'FACTURA_FISCAL',
           doc_number: '',
@@ -126,7 +127,6 @@ window.TEVState = {
           description: '',
           amount_original: '',
           currency: 'USD',
-          exchange_rate: '',
           exchange_rate: '',
           account_id: '',
           category_id: '',

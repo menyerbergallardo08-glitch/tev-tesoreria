@@ -39,6 +39,7 @@ class TransferCreate(BaseModel):
 class TransactionUpdate(BaseModel):
     date: Optional[datetime.date] = None
     invoice_date: Optional[datetime.date] = None
+    subtype: Optional[str] = None
     amount_original: Optional[float] = None
     currency: Optional[str] = None
     exchange_rate: Optional[float] = None

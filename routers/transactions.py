@@ -555,8 +555,8 @@ def update_transaction(
     update_data = data.model_dump(exclude_unset=True)
     edit_reason = (update_data.pop('edit_reason', None) or "").strip()
 
-    # Si es cajera o si se tocan campos financieros/fechas/documentos fiscales, se exige motivo obligatorio
-    financial_fields = {'date', 'invoice_date', 'amount_original', 'amount_usd', 'exchange_rate', 'currency', 'account_id', 'category_id', 'doc_type', 'doc_number'}
+    # Si es cajera o si se tocan campos financieros/fechas/documentos fiscales/clasificación, se exige motivo obligatorio
+    financial_fields = {'date', 'invoice_date', 'subtype', 'amount_original', 'amount_usd', 'exchange_rate', 'currency', 'account_id', 'category_id', 'doc_type', 'doc_number'}
     touches_financial = any(f in update_data for f in financial_fields)
 
     if touches_financial and not edit_reason:
@@ -564,6 +564,30 @@ def update_transaction(
             status_code=400,
             detail="Debe indicar obligatoriamente el motivo de la corrección de emergencia para la bitácora de auditoría."
         )
+
+    # Validar reclasificación de subtipo (Gasto Operativo <-> Pago a Proveedor)
+    if 'subtype' in update_data and update_data['subtype'] is not None:
+        new_subtype = str(update_data['subtype']).strip().upper()
+        if new_subtype != tx.subtype:
+            reclassifiable = {"GASTO_OPERATIVO", "PAGO_PROVEEDOR"}
+            if tx.movement_type != "EGRESO" or tx.subtype not in reclassifiable or new_subtype not in reclassifiable:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Solo se permite reclasificar egresos entre Gasto Operativo y Pago a Proveedor."
+                )
+            update_data['subtype'] = new_subtype
+            if new_subtype == "PAGO_PROVEEDOR":
+                # Un pago a proveedor no consume partida presupuestaria operativa
+                update_data['category_id'] = None
+            elif new_subtype == "GASTO_OPERATIVO":
+                eff_cat = update_data.get('category_id', tx.category_id)
+                if not eff_cat:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Para reclasificar como Gasto Operativo debe seleccionar la Partida Presupuestaria correspondiente."
+                    )
+        else:
+            update_data.pop('subtype', None)
 
     # Validar nueva cuenta si se envía
     if 'account_id' in update_data and update_data['account_id'] is not None:
@@ -574,6 +598,7 @@ def update_transaction(
     old_data = {
         'date': tx.date.isoformat() if tx.date else None,
         'invoice_date': tx.invoice_date.isoformat() if tx.invoice_date else None,
+        'subtype': tx.subtype,
         'amount_original': tx.amount_original,
         'currency': tx.currency,
         'exchange_rate': tx.exchange_rate,
@@ -643,6 +668,8 @@ def update_transaction(
             "id": tx.id,
             "date": tx.date.isoformat() if tx.date else None,
             "invoice_date": tx.invoice_date.isoformat() if tx.invoice_date else None,
+            "subtype": tx.subtype,
+            "category_id": tx.category_id,
             "amount_original": tx.amount_original,
             "amount_usd": tx.amount_usd,
             "currency": tx.currency,

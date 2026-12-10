@@ -137,3 +137,88 @@ def test_transactions_advanced_filters():
         headers=headers,
     )
     assert res_out.status_code == 200
+
+
+def test_reclassify_expense_between_operational_and_supplier():
+    headers = _master_headers()
+    db = SessionLocal()
+    try:
+        acc = db.query(TreasuryAccount).filter(TreasuryAccount.is_active == True, TreasuryAccount.currency == "USD").first()
+        assert acc is not None
+        acc_id = acc.id
+    finally:
+        db.close()
+
+    # 1. Crear Gasto Operativo con categoría 1
+    res_create = client.post(
+        "/api/transactions",
+        json={
+            "date": "2026-12-10",
+            "movement_type": "EGRESO",
+            "subtype": "GASTO_OPERATIVO",
+            "account_id": acc_id,
+            "category_id": 1,
+            "amount_original": 42.5,
+            "currency": "USD",
+            "exchange_rate": 1.0,
+            "beneficiary": "Proveedor Reclasif Test",
+            "description": "Compra mal clasificada como gasto operativo",
+        },
+        headers=headers,
+    )
+    assert res_create.status_code == 200, res_create.text
+    tx_id = res_create.json()["id"]
+
+    try:
+        # 2. Reclasificar GASTO_OPERATIVO -> PAGO_PROVEEDOR (debe limpiar category_id a None)
+        res_to_prov = client.patch(
+            f"/api/transactions/{tx_id}",
+            json={
+                "subtype": "PAGO_PROVEEDOR",
+                "edit_reason": "Era factura de mercancía de proveedor",
+            },
+            headers=headers,
+        )
+        assert res_to_prov.status_code == 200, res_to_prov.text
+        tx_after = res_to_prov.json()["transaction"]
+        assert tx_after["subtype"] == "PAGO_PROVEEDOR"
+        assert tx_after["category_id"] is None
+
+        # 3. Intentar volver a GASTO_OPERATIVO sin category_id -> 400
+        res_bad_back = client.patch(
+            f"/api/transactions/{tx_id}",
+            json={
+                "subtype": "GASTO_OPERATIVO",
+                "edit_reason": "Reversión de prueba sin partida",
+            },
+            headers=headers,
+        )
+        assert res_bad_back.status_code == 400
+
+        # 4. Volver a GASTO_OPERATIVO con category_id=1 -> 200
+        res_good_back = client.patch(
+            f"/api/transactions/{tx_id}",
+            json={
+                "subtype": "GASTO_OPERATIVO",
+                "category_id": 1,
+                "edit_reason": "Reclasificado con partida presupuestaria",
+            },
+            headers=headers,
+        )
+        assert res_good_back.status_code == 200, res_good_back.text
+        assert res_good_back.json()["transaction"]["subtype"] == "GASTO_OPERATIVO"
+        assert res_good_back.json()["transaction"]["category_id"] == 1
+
+        # 5. Subtipo no permitido (ej. VENTA_DIARIA) -> 400
+        res_invalid = client.patch(
+            f"/api/transactions/{tx_id}",
+            json={
+                "subtype": "VENTA_DIARIA",
+                "edit_reason": "Intento inválido",
+            },
+            headers=headers,
+        )
+        assert res_invalid.status_code == 400
+    finally:
+        # Limpiar movimiento de prueba
+        client.delete(f"/api/transactions/{tx_id}", headers=headers)

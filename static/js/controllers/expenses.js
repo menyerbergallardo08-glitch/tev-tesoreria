@@ -742,6 +742,7 @@ window.TEVExpenses = {
           this.editingTxForm = {
             date: item.date ? String(item.date).slice(0, 10) : '',
             invoice_date: item.invoice_date ? String(item.invoice_date).slice(0, 10) : '',
+            subtype: item.subtype || '',
             beneficiary: item.beneficiary || item.client_name || '',
             doc_type: item.doc_type || 'FACTURA_FISCAL',
             doc_number: item.doc_number || '',
@@ -801,6 +802,12 @@ window.TEVExpenses = {
             this.showToast('error', 'Motivo Obligatorio', 'Debe indicar obligatoriamente el motivo de la corrección para la bitácora de auditoría.');
             return;
           }
+          const canReclassify = this.editingTx.movement_type === 'EGRESO' && ['GASTO_OPERATIVO', 'PAGO_PROVEEDOR'].includes(this.editingTx.subtype);
+          const effectiveSubtype = canReclassify ? (this.editingTxForm.subtype || this.editingTx.subtype) : this.editingTx.subtype;
+          if (canReclassify && effectiveSubtype === 'GASTO_OPERATIVO' && !this.editingTxForm.category_id) {
+            this.showToast('error', 'Partida Requerida', 'Para reclasificar como Gasto Operativo debe seleccionar la Partida Presupuestaria.');
+            return;
+          }
           this.isSavingEditTx = true;
           try {
             const token = this.getToken();
@@ -825,9 +832,14 @@ window.TEVExpenses = {
               currency: this.editingTxForm.currency || this.editingTx.currency,
               exchange_rate: parseFloat(String(this.editingTxForm.exchange_rate || '').replace(',', '.')) || undefined,
               account_id: parseInt(this.editingTxForm.account_id) || this.editingTx.account_id,
-              category_id: this.editingTxForm.category_id ? parseInt(this.editingTxForm.category_id) : this.editingTx.category_id,
+              category_id: effectiveSubtype === 'PAGO_PROVEEDOR'
+                ? null
+                : (this.editingTxForm.category_id ? parseInt(this.editingTxForm.category_id) : this.editingTx.category_id),
               edit_reason: this.editingTxForm.edit_reason.trim()
             };
+            if (canReclassify && effectiveSubtype !== this.editingTx.subtype) {
+              payload.subtype = effectiveSubtype;
+            }
             const res = await fetch('/api/transactions/' + this.editingTx.id, {
               method: 'PATCH',
               headers: {
