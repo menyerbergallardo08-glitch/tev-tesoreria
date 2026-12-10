@@ -2,6 +2,9 @@ import json
 from typing import Optional
 from sqlalchemy.orm import Session
 from models import AuditLog, User
+from core.logging_config import get_logger
+
+logger = get_logger("tev.audit")
 
 def record_audit(
     db: Session,
@@ -27,4 +30,4 @@ def record_audit(
         db.add(log_entry)
         db.flush()
     except Exception as e:
-        print(f"[WARN] Failed to write audit log: {e}")
+        logger.warning("Failed to write audit log: %s", e)

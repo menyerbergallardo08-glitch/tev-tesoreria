@@ -3,8 +3,12 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from core.config import IS_PRODUCTION, get_cors_origins, COMPANY_NAME, COMPANY_SLOGAN, APP_VERSION
+from core.logging_config import setup_logging, get_logger
 from core.scheduler import start_scheduler, stop_scheduler
 from database import engine, Base
+
+setup_logging()
+logger = get_logger("tev.main")
 
 # Importar Enrutadores Modulares
 from routers.auth import router as auth_router
@@ -29,7 +33,7 @@ try:
     from init_db import init_all
     init_all()
 except Exception as e:
-    print(f"[WARN] init_db: {e}")
+    logger.warning("init_db error: %s", e)
 
 # Ciclo de Vida: Iniciar y Detener Scheduler Automático FIFO
 @asynccontextmanager
@@ -48,7 +52,20 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# Cabeceras de Seguridad HTTP
+# Cabeceras de Seguridad HTTP (incluye CSP compatible con Alpine.js y Tailwind local)
+_CSP_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob:; "
+    "font-src 'self' data:; "
+    "connect-src 'self'; "
+    "frame-ancestors 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'"
+)
+
+
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
@@ -56,6 +73,7 @@ async def add_security_headers(request: Request, call_next):
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    response.headers.setdefault("Content-Security-Policy", _CSP_POLICY)
     if IS_PRODUCTION:
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return response

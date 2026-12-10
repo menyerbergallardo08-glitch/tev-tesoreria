@@ -6,6 +6,9 @@ import datetime
 from typing import Optional
 from sqlalchemy.orm import Session
 from models import SystemSetting
+from core.logging_config import get_logger
+
+logger = get_logger("tev.bcv")
 
 def fetch_bcv_official_rate() -> Optional[float]:
     # 1. FUENTE PRIMARIA: Web Oficial del BCV
@@ -35,7 +38,7 @@ def fetch_bcv_official_rate() -> Optional[float]:
                         if rate_val > 10.0:
                             return round(rate_val, 4)
     except Exception as e:
-        print(f"[WARN] Error consultando bcv.org.ve: {e}")
+        logger.warning("Error consultando bcv.org.ve: %s", e)
 
     # 2. FUENTE SECUNDARIA: DolarAPI
     try:
@@ -46,7 +49,7 @@ def fetch_bcv_official_rate() -> Optional[float]:
                 if "promedio" in data and isinstance(data["promedio"], (int, float)):
                     return round(float(data["promedio"]), 4)
     except Exception as e:
-        print(f"[WARN] Error DolarAPI fallback: {e}")
+        logger.warning("Error DolarAPI fallback: %s", e)
 
     return None
 
