@@ -4,31 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Todo Eléctrico Valencia - Sistema de Tesorería y Flujo de Caja</title>
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tailwind CSS Compilado Localmente (sin dependencia de CDN) -->
+  <link rel="stylesheet" href="/static/css/tailwind.min.css?v=2.6.25">
   <!-- Alpine.js (Instancia única oficial) -->
   <script defer src="/static/alpine.min.js"></script>
   <!-- TEV Tesorería ES6 Modular Engine -->
   <script type="module" src="/static/js/app.js"></script>
-
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            tev: {
-              green: '#3b8d7f',
-              darkgreen: '#286a5f',
-              lightgreen: '#eaf5f3',
-              gray: '#7a7b7f',
-              darkgray: '#374151',
-              lightgray: '#f3f4f6'
-            }
-          }
-        }
-      }
-    }
-  </script>
   <!-- Estilos globales y reglas de impresion -->
   <link rel="stylesheet" href="/static/css/styles.css">
   <!-- Logica y Estado Reactivo Alpine.js Desacoplado -->
