@@ -51,3 +51,41 @@ def test_alembic_upgrade_downgrade_cycle_on_isolated_db():
             text=True,
         )
         assert res_up2.returncode == 0, res_up2.stderr
+
+
+def test_auto_upgrade_stamps_existing_pre_alembic_db_and_preserves_data():
+    """Simula producción (Neon): BD existente con datos y sin alembic_version -> sella 0001 y migra a 0002 preservando montos."""
+    from sqlalchemy import create_engine, text
+    from database import Base
+    import models  # noqa: F401
+    from scripts.migrate_db import run_alembic_auto_upgrade
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_db = os.path.join(tmpdir, "legacy_prod.db")
+        eng = create_engine(f"sqlite:///{tmp_db}", connect_args={"check_same_thread": False})
+        try:
+            # 1. Crear esquema existente sin alembic_version e insertar un registro con monto decimal
+            Base.metadata.create_all(bind=eng)
+            with eng.begin() as conn:
+                conn.execute(
+                    text(
+                        "INSERT INTO treasury_accounts (name, currency, account_type, initial_balance, only_income, is_active) "
+                        "VALUES ('Caja Test', 'USD', 'EFECTIVO', 1234.5678, 0, 1)"
+                    )
+                )
+
+            # 2. Ejecutar auto-upgrade (debe sellar 0001 y migrar a 0002 sin perder datos)
+            status = run_alembic_auto_upgrade(eng)
+            assert status == "upgraded"
+
+            # 3. Verificar que se selló en 0002 y se preservó el valor exacto
+            with eng.connect() as conn:
+                rev = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                bal = conn.execute(text("SELECT initial_balance FROM treasury_accounts WHERE name='Caja Test'")).scalar()
+                assert rev == "0002_monetary_numeric"
+                assert abs(float(bal) - 1234.5678) < 1e-4
+
+            # 4. Segunda ejecución debe ser idempotente (no-op)
+            assert run_alembic_auto_upgrade(eng) == "upgraded"
+        finally:
+            eng.dispose()

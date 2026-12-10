@@ -57,6 +57,13 @@ def run_migrations():
             except Exception:
                 pass
 
+    # Ejecutar migraciones Alembic automáticamente (sella baseline si es BD existente y sube a head)
+    try:
+        from scripts.migrate_db import run_alembic_auto_upgrade
+        run_alembic_auto_upgrade(engine)
+    except Exception as e:
+        print(f"[WARN] alembic auto-upgrade: {e}")
+
 def init_all():
     run_migrations()
     db = SessionLocal()

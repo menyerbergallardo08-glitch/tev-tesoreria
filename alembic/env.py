@@ -39,7 +39,20 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    """Ejecuta migraciones en modo online contra la BD configurada."""
+    """Ejecuta migraciones en modo online contra la BD configurada (soporta conexión inyectada)."""
+    existing_connection = config.attributes.get("connection", None)
+    if existing_connection is not None:
+        is_sqlite = existing_connection.dialect.name == "sqlite"
+        context.configure(
+            connection=existing_connection,
+            target_metadata=target_metadata,
+            compare_type=True,
+            render_as_batch=is_sqlite,
+        )
+        with context.begin_transaction():
+            context.run_migrations()
+        return
+
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
