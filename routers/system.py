@@ -1,4 +1,5 @@
 import os
+import hmac
 import json
 from fastapi import APIRouter, Depends, Request, HTTPException
 from fastapi.responses import FileResponse
@@ -7,7 +8,7 @@ from typing import Dict, Any, Optional
 from sqlalchemy.orm import Session
 from database import get_db
 from models import User
-from core.security import require_roles, get_current_user
+from core.security import require_roles, get_current_user, get_optional_current_user
 from core.bcv import resolve_effective_bcv_rate
 from schemas.system import CleanSlateRequest
 from services.backup_service import (
@@ -16,7 +17,7 @@ from services.backup_service import (
     restore_deterministic_backup,
     download_from_s3_compatible
 )
-from core.config import MASTER_ADMIN_KEY
+from core.config import MASTER_ADMIN_KEY, APP_VERSION
 
 router = APIRouter(prefix="/api/system", tags=["Sistema y Gobernanza"])
 
@@ -37,14 +38,23 @@ def system_health_check(db: Session = Depends(get_db)):
         "status": "healthy" if db_status == "OK" else "degraded",
         "application": "OK",
         "database": db_status,
-        "version": "2.1.0"
+        "version": APP_VERSION
     }
 
 class BcvRateUpdateRequest(BaseModel):
     rate: float
 
 @router.get("/bcv-rate")
-def get_bcv_rate(sync: bool = False, db: Session = Depends(get_db)):
+def get_bcv_rate(
+    sync: bool = False,
+    current_user: Optional[User] = Depends(get_optional_current_user),
+    db: Session = Depends(get_db)
+):
+    if sync and not current_user:
+        raise HTTPException(
+            status_code=401,
+            detail="Autenticación requerida para forzar sincronización de tasa BCV."
+        )
     return resolve_effective_bcv_rate(db, force_sync=sync)
 
 @router.post("/bcv-rate")
@@ -91,10 +101,29 @@ def restore_backup(
     current_user: User = Depends(require_roles(["directivo"])),
     db: Session = Depends(get_db)
 ):
-    if data.master_key != MASTER_ADMIN_KEY:
+    if not hmac.compare_digest(data.master_key or "", MASTER_ADMIN_KEY):
         raise HTTPException(status_code=403, detail="Clave Maestra de Gobernanza Incorrecta.")
     ip = request.client.host if request.client else ""
     return restore_deterministic_backup(db, current_user, data.backup_data, ip)
+
+
+def _resolve_safe_backup_path(filename: str) -> str:
+    if (
+        not filename
+        or ".." in filename
+        or "/" in filename
+        or "\\" in filename
+        or not filename.endswith(".json")
+    ):
+        raise HTTPException(status_code=400, detail="Nombre de archivo inválido.")
+    backup_dir = os.path.realpath(
+        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backups")
+    )
+    os.makedirs(backup_dir, exist_ok=True)
+    local_path = os.path.realpath(os.path.join(backup_dir, filename))
+    if not local_path.startswith(backup_dir + os.sep):
+        raise HTTPException(status_code=400, detail="Ruta de archivo inválida.")
+    return local_path
 
 @router.get("/backups")
 def list_local_backups(
@@ -120,12 +149,7 @@ def download_backup_file(
     filename: str,
     current_user: User = Depends(require_roles(["directivo", "administradora"]))
 ):
-    if ".." in filename or "/" in filename or "\\" in filename:
-        raise HTTPException(status_code=400, detail="Nombre de archivo inválido.")
-    
-    backup_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backups")
-    os.makedirs(backup_dir, exist_ok=True)
-    local_path = os.path.join(backup_dir, filename)
+    local_path = _resolve_safe_backup_path(filename)
 
     if not os.path.exists(local_path):
         success = download_from_s3_compatible(filename, local_path)
@@ -143,12 +167,7 @@ def get_backup_content(
     filename: str,
     current_user: User = Depends(require_roles(["directivo", "administradora"]))
 ):
-    if ".." in filename or "/" in filename or "\\" in filename:
-        raise HTTPException(status_code=400, detail="Nombre de archivo inválido.")
-    
-    backup_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backups")
-    os.makedirs(backup_dir, exist_ok=True)
-    local_path = os.path.join(backup_dir, filename)
+    local_path = _resolve_safe_backup_path(filename)
 
     if not os.path.exists(local_path):
         success = download_from_s3_compatible(filename, local_path)

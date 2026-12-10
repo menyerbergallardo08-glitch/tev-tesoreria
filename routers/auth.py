@@ -1,3 +1,6 @@
+import time
+from collections import defaultdict, deque
+from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
 from database import get_db
@@ -14,7 +17,34 @@ from core.audit import record_audit
 
 router = APIRouter(prefix="/api/auth", tags=["Autenticación"])
 
-from typing import Optional
+# Protección básica contra fuerza bruta en /api/auth/login (ventana deslizante en memoria)
+_LOGIN_WINDOW_SECONDS = 300
+_LOGIN_MAX_ATTEMPTS = 10
+_FAILED_LOGIN_ATTEMPTS: dict = defaultdict(deque)
+
+
+def _check_login_rate_limit(key: str) -> None:
+    now = time.monotonic()
+    q = _FAILED_LOGIN_ATTEMPTS[key]
+    while q and (now - q[0]) > _LOGIN_WINDOW_SECONDS:
+        q.popleft()
+    if len(q) >= _LOGIN_MAX_ATTEMPTS:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Demasiados intentos fallidos de inicio de sesión. Intente nuevamente en unos minutos."
+        )
+
+
+def _record_failed_login_attempt(key: str) -> None:
+    _FAILED_LOGIN_ATTEMPTS[key].append(time.monotonic())
+
+
+def _clear_failed_login_attempts(key: str) -> None:
+    _FAILED_LOGIN_ATTEMPTS.pop(key, None)
+
+
+def reset_login_rate_limiter() -> None:
+    _FAILED_LOGIN_ATTEMPTS.clear()
 
 @router.post("/login")
 async def login(request: Request, db: Session = Depends(get_db), req: Optional[LoginRequest] = None):
@@ -47,15 +77,25 @@ async def login(request: Request, db: Session = Depends(get_db), req: Optional[L
             detail="Nombre de usuario y contraseña requeridos."
         )
 
-    user = db.query(User).filter(User.username == username.strip(), User.is_active == True).first()
+    client_ip = request.client.host if request.client else ""
+    clean_username = username.strip()
+    rate_key = f"{client_ip}:{clean_username.lower()}"
+    _check_login_rate_limit(rate_key)
+
+    user = db.query(User).filter(User.username == clean_username, User.is_active == True).first()
     if not user or not verify_password(password, user.password_hash):
+        _record_failed_login_attempt(rate_key)
+        record_audit(db, None, "LOGIN_FAILED", "User", clean_username, {"attempted_username": clean_username}, client_ip)
+        db.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Usuario o contraseña incorrectos.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    _clear_failed_login_attempts(rate_key)
     token = create_access_token({"sub": user.username, "role": user.role, "name": user.full_name})
-    record_audit(db, user, "LOGIN_SUCCESS", "User", str(user.id), {"role": user.role}, request.client.host if request.client else "")
+    record_audit(db, user, "LOGIN_SUCCESS", "User", str(user.id), {"role": user.role}, client_ip)
+    db.commit()
     return {
         "access_token": token,
         "token_type": "bearer",

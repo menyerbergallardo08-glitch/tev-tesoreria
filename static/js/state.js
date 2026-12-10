@@ -495,6 +495,32 @@ window.TEVState = {
           window.print();
         },
 
+        async downloadManual(role) {
+          if (!role) return;
+          try {
+            const token = this.getToken();
+            const res = await fetch(`/api/manuals/${role}/download`, {
+              headers: { 'Authorization': 'Bearer ' + token }
+            });
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({}));
+              this.showToast('error', 'Descarga denegada', err.detail || 'No tiene permisos para descargar este manual.');
+              return;
+            }
+            const blob = await res.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `MANUAL_${String(role).toUpperCase()}.md`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
+          } catch (e) {
+            this.showToast('error', 'Error de Conexión', 'No se pudo descargar el manual.');
+          }
+        },
+
         toast: { show: false, type: 'success', title: '', message: '' },
 
         showToast(type, title, message) {

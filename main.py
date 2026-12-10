@@ -1,8 +1,8 @@
 import os
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from core.config import IS_PRODUCTION, get_cors_origins, COMPANY_NAME, COMPANY_SLOGAN
+from core.config import IS_PRODUCTION, get_cors_origins, COMPANY_NAME, COMPANY_SLOGAN, APP_VERSION
 from core.scheduler import start_scheduler, stop_scheduler
 from database import engine, Base
 
@@ -41,12 +41,24 @@ async def lifespan(app: FastAPI):
 # FastAPI: API REST Pura + Entrega de Sistema de Tesorería Integral
 app = FastAPI(
     title=f"{COMPANY_NAME} - Sistema de Tesorería & Flujo de Caja",
-    version="2.2.0",
+    version=APP_VERSION,
     docs_url=None if IS_PRODUCTION else "/docs",
     redoc_url=None if IS_PRODUCTION else "/redoc",
     openapi_url=None if IS_PRODUCTION else "/openapi.json",
     lifespan=lifespan
 )
+
+# Cabeceras de Seguridad HTTP
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if IS_PRODUCTION:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
 
 # CORS Estricto (Soporta Frontend Vite en localhost:5173 y producción)
 app.add_middleware(
@@ -82,7 +94,7 @@ def root_health():
         "status": "healthy",
         "application": "OK",
         "company": COMPANY_NAME,
-        "version": "2.2.0"
+        "version": APP_VERSION
     }
 
 # Servir Frontend Completo TEV (Flujo de Caja, Reportes One-Page, Mostrador, Auditoría)
@@ -102,7 +114,7 @@ def read_root():
         "service": COMPANY_NAME,
         "slogan": COMPANY_SLOGAN,
         "status": "online",
-        "version": "2.2.0"
+        "version": APP_VERSION
     }
 
 

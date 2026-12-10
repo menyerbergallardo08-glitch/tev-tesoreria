@@ -27,6 +27,45 @@ jobs:
       run: |
         python -m compileall core/ routers/ schemas/ services/ models/ database.py main.py
 
-    - name: Run Full Pytest Suite with Coverage Gate
+    - name: Run Full Pytest Suite with Coverage Gate (SQLite)
       run: |
         pytest -v --tb=short
+
+  test-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: tev_ci
+          POSTGRES_PASSWORD: tev_ci_password
+          POSTGRES_DB: tev_tesoreria_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python 3.12
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        pip install httpx pytest pytest-cov
+
+    - name: Run Security & Regression Tests on PostgreSQL 15
+      env:
+        ENVIRONMENT: staging
+        DATABASE_URL: postgresql://tev_ci:tev_ci_password@localhost:5432/tev_tesoreria_ci
+        JWT_SECRET_KEY: ci-postgres-jwt-secret-key-32-chars-ok
+        MASTER_ADMIN_KEY: ci-postgres-master-key-ok
+      run: |
+        pytest tests/test_security_hardening.py tests/test_financial_regression.py tests/test_tax_retentions.py --no-cov -v --tb=short

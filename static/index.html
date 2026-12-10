@@ -33,16 +33,16 @@
   <link rel="stylesheet" href="/static/css/styles.css">
   <!-- Logica y Estado Reactivo Alpine.js Desacoplado -->
     <!-- Modulos de Arquitectura Desacoplada (<600 lineas cada uno) -->
-  <script src="/static/js/state.js?v=2.6.23"></script>
-  <script src="/static/js/controllers/auth_core.js?v=2.6.23"></script>
-  <script src="/static/js/controllers/users_audit.js?v=2.6.23"></script>
-  <script src="/static/js/controllers/pos_sales.js?v=2.6.23"></script>
-  <script src="/static/js/controllers/cxc_collections.js?v=2.6.23"></script>
-  <script src="/static/js/controllers/cash_close.js?v=2.6.23"></script>
-  <script src="/static/js/controllers/expenses.js?v=2.6.23"></script>
-  <script src="/static/js/controllers/catalog_entities.js?v=2.6.23"></script>
-  <script src="/static/js/controllers/reports.js?v=2.6.23"></script>
-  <script src="/static/js/app_orchestrator.js?v=2.6.23"></script>
+  <script src="/static/js/state.js?v=2.6.24"></script>
+  <script src="/static/js/controllers/auth_core.js?v=2.6.24"></script>
+  <script src="/static/js/controllers/users_audit.js?v=2.6.24"></script>
+  <script src="/static/js/controllers/pos_sales.js?v=2.6.24"></script>
+  <script src="/static/js/controllers/cxc_collections.js?v=2.6.24"></script>
+  <script src="/static/js/controllers/cash_close.js?v=2.6.24"></script>
+  <script src="/static/js/controllers/expenses.js?v=2.6.24"></script>
+  <script src="/static/js/controllers/catalog_entities.js?v=2.6.24"></script>
+  <script src="/static/js/controllers/reports.js?v=2.6.24"></script>
+  <script src="/static/js/app_orchestrator.js?v=2.6.24"></script>
   <style>[x-cloak] { display: none !important; }</style>
 </head>
 <body class="bg-slate-50 text-gray-800 min-h-screen" x-data="app()" x-init="initApp()">
@@ -6316,9 +6316,9 @@
               <button @click="openManualReader('cajera')" class="px-3 py-2 bg-white hover:bg-teal-100 text-teal-900 border border-teal-300 rounded-xl text-xs font-black shadow-xs transition flex items-center gap-1 cursor-pointer">
                 <span>📖</span> Leer / Imprimir
               </button>
-              <a href="/api/manuals/cajera/download" target="_blank" class="px-3 py-2 bg-teal-700 hover:bg-teal-800 text-white rounded-xl text-xs font-black shadow-sm transition flex items-center gap-1">
+              <button @click="downloadManual('cajera')" class="px-3 py-2 bg-teal-700 hover:bg-teal-800 text-white rounded-xl text-xs font-black shadow-sm transition flex items-center gap-1 cursor-pointer">
                 <span>⬇️</span> Descargar .md
-              </a>
+              </button>
             </div>
           </div>
 
@@ -6336,9 +6336,9 @@
               <button @click="openManualReader('administradora')" class="px-3 py-2 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-xl text-xs font-black shadow-xs transition flex items-center gap-1 cursor-pointer">
                 <span>📖</span> Leer / Imprimir
               </button>
-              <a href="/api/manuals/administradora/download" target="_blank" class="px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-black shadow-sm transition flex items-center gap-1">
+              <button @click="downloadManual('administradora')" class="px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-black shadow-sm transition flex items-center gap-1 cursor-pointer">
                 <span>⬇️</span> Descargar .md
-              </a>
+              </button>
             </div>
           </div>
 
@@ -6356,9 +6356,9 @@
               <button @click="openManualReader('directivo')" class="px-3 py-2 bg-white hover:bg-purple-100 text-purple-900 border border-purple-300 rounded-xl text-xs font-black shadow-xs transition flex items-center gap-1 cursor-pointer">
                 <span>📖</span> Leer / Imprimir
               </button>
-              <a href="/api/manuals/directivo/download" target="_blank" class="px-3 py-2 bg-purple-700 hover:bg-purple-800 text-white rounded-xl text-xs font-black shadow-sm transition flex items-center gap-1">
+              <button @click="downloadManual('directivo')" class="px-3 py-2 bg-purple-700 hover:bg-purple-800 text-white rounded-xl text-xs font-black shadow-sm transition flex items-center gap-1 cursor-pointer">
                 <span>⬇️</span> Descargar .md
-              </a>
+              </button>
             </div>
           </div>
         </div>
@@ -6383,9 +6383,9 @@
             <button @click="printManual()" class="py-2 px-3 sm:px-4 bg-tev-green hover:bg-tev-darkgreen text-white font-black rounded-xl text-xs sm:text-sm shadow flex items-center gap-1.5 transition cursor-pointer">
               <span>🖨️</span> Imprimir / Guardar PDF
             </button>
-            <a :href="'/api/manuals/' + currentManual.role + '/download'" class="py-2 px-3 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold rounded-xl text-xs sm:text-sm transition flex items-center gap-1">
+            <button @click="downloadManual(currentManual.role)" class="py-2 px-3 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold rounded-xl text-xs sm:text-sm transition flex items-center gap-1 cursor-pointer">
               <span>⬇️</span> .md
-            </a>
+            </button>
             <button @click="showManualReaderModal = false" class="text-gray-400 hover:text-gray-700 font-black text-2xl p-1 ml-1">&times;</button>
           </div>
         </div>

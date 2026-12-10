@@ -87,13 +87,13 @@ def init_all():
             db.add(cash_reg)
             db.commit()
 
-        # 3. Ensure Master Administrator User exists
+        # 3. Ensure Default Users exist (SOLO bootstrap inicial: jamás sobrescribir claves ni estado existente)
         default_users = [
-            ('master', 'master2026*', 'Superintendente Master TEV', 'directivo'),
-            ('directivo', 'tev2026*', 'Dirección General TEV', 'directivo'),
-            ('administradora', 'admin2026*', 'Administradora TEV', 'administradora'),
-            ('cajera1', 'caja12026*', 'Cajera Principal TEV', 'cajera'),
-            ('cajera2', 'caja22026*', 'Cajera Auxiliar TEV', 'cajera')
+            ('master', os.environ.get('INIT_MASTER_PASSWORD', 'master2026*'), 'Superintendente Master TEV', 'directivo'),
+            ('directivo', os.environ.get('INIT_DIRECTIVO_PASSWORD', 'tev2026*'), 'Dirección General TEV', 'directivo'),
+            ('administradora', os.environ.get('INIT_ADMIN_PASSWORD', 'admin2026*'), 'Administradora TEV', 'administradora'),
+            ('cajera1', os.environ.get('INIT_CAJERA1_PASSWORD', 'caja12026*'), 'Cajera Principal TEV', 'cajera'),
+            ('cajera2', os.environ.get('INIT_CAJERA2_PASSWORD', 'caja22026*'), 'Cajera Auxiliar TEV', 'cajera')
         ]
         for uname, pwd, fname, role in default_users:
             u = db.query(User).filter(User.username == uname).first()
@@ -108,13 +108,9 @@ def init_all():
                 )
                 db.add(u)
             else:
-                u.full_name = fname
-                u.role = role
-                u.is_active = True
+                # Preservar contraseña, rol y estado is_active configurados en producción
                 if not u.branch_id:
                     u.branch_id = branch.id
-                if not auth.verify_password(pwd, u.password_hash):
-                    u.password_hash = auth.hash_password(pwd)
 
         # 4. Ensure Default Treasury Accounts exist
         default_accounts = [

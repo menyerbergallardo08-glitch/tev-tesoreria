@@ -7,7 +7,7 @@ sys.path.insert(0, proj_dir)
 from main import app
 from database import get_db, SessionLocal
 from models import User, Transaction, DailyCashClose, TreasuryAccount
-from auth import create_access_token
+from core.security import create_access_token
 
 client = TestClient(app)
 

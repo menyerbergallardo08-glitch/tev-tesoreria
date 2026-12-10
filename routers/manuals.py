@@ -59,13 +59,19 @@ def get_manual_content(
 @router.get("/{role}/download")
 def download_manual_file(
     role: str,
-    current_user: User = Depends(get_optional_current_user)
+    current_user: User = Depends(get_current_user)
 ):
     role_key = role.lower()
     if role_key not in MANUAL_FILES:
         raise HTTPException(status_code=404, detail="Manual no encontrado.")
     
     config = MANUAL_FILES[role_key]
+    if current_user.role not in config["allowed_roles"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"No tiene permisos para descargar el manual de {role}."
+        )
+
     file_path = os.path.join(BASE_DIR, config["filename"])
     if not os.path.exists(file_path):
         raise HTTPException(status_code=404, detail="Archivo del manual no disponible.")

@@ -1,4 +1,4 @@
-    <div x-show="showHistoricalDebtModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
+      <div x-show="showHistoricalDebtModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
       <div @click.away="showHistoricalDebtModal = false" class="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6 sm:p-8 space-y-5 border border-gray-100">
         <div class="flex items-start justify-between border-b border-gray-100 pb-3">
           <div>
@@ -69,14 +69,80 @@
                    class="w-full p-2.5 border border-gray-300 rounded-xl text-xs bg-white">
           </div>
 
+          <!-- COBRO INMEDIATO OPCIONAL (CON SELECCIÓN DE VÍA / MÉTODO DE PAGO) -->
+          <div class="rounded-2xl border p-3.5 space-y-3 transition"
+               :class="historicalDebtForm.collect_now ? 'bg-emerald-50/70 border-emerald-300' : 'bg-gray-50 border-gray-200'">
+            <label class="flex items-center gap-2.5 cursor-pointer select-none">
+              <input type="checkbox" x-model="historicalDebtForm.collect_now" @change="onHistoricalAccountChange()"
+                     class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500">
+              <div>
+                <span class="text-xs font-black text-emerald-950">💵 El cliente pagó de una vez (registrar cobro ahora)</span>
+                <p class="text-[10px] text-emerald-800">Elige la cuenta o vía de pago (Pago Móvil, Transferencia, Zelle, USDT, Efectivo Bs/USD) y entra directo al Monitor y Arqueo.</p>
+              </div>
+            </label>
+
+            <div x-show="historicalDebtForm.collect_now" class="space-y-3 pt-2 border-t border-emerald-200/80">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-[11px] font-bold text-emerald-950 mb-1">Cuenta / Método de Pago: *</label>
+                  <select x-model="historicalDebtForm.collect_account_id" @change="onHistoricalAccountChange()"
+                          class="w-full p-2 border border-emerald-300 rounded-xl text-xs font-bold bg-white">
+                    <template x-for="acc in (accounts || []).filter(a => a.is_active && a.account_type !== 'CXC' && a.account_type !== 'RETENCION_CLIENTE')" :key="acc.id">
+                      <option :value="acc.id" x-text="acc.name + ' (' + acc.currency + ')'"></option>
+                    </template>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-emerald-950 mb-1">Fecha del Cobro:</label>
+                  <input type="date" x-model="historicalDebtForm.collect_date"
+                         class="w-full p-2 border border-emerald-300 rounded-xl text-xs font-bold bg-white">
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="block text-[11px] font-bold text-emerald-950 mb-1">Moneda del Cobro:</label>
+                  <select x-model="historicalDebtForm.collect_currency" @change="onHistoricalCurrencyChange()"
+                          class="w-full p-2 border border-emerald-300 rounded-xl text-xs font-bold bg-white">
+                    <option value="USD">Dólares ($ USD)</option>
+                    <option value="VES">Bolívares (Bs.)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-emerald-950 mb-1"
+                         x-text="'Monto Cobrado (' + (historicalDebtForm.collect_currency || 'USD') + '):'"></label>
+                  <input type="number" step="0.01" min="0.01" x-model="historicalDebtForm.collect_amount_original" placeholder="Auto / Total"
+                         class="w-full p-2 border border-emerald-400 rounded-xl text-xs font-black text-emerald-950 bg-white">
+                </div>
+                <div x-show="historicalDebtForm.collect_currency === 'VES'">
+                  <label class="block text-[11px] font-bold text-emerald-950 mb-1">Tasa de Cambio (Bs/USD):</label>
+                  <input type="number" step="0.0001" min="1" x-model="historicalDebtForm.collect_exchange_rate"
+                         class="w-full p-2 border border-emerald-300 rounded-xl text-xs font-bold bg-white">
+                </div>
+                <div x-show="historicalDebtForm.collect_currency !== 'VES'">
+                  <label class="block text-[11px] font-bold text-emerald-950 mb-1">Referencia (Opcional):</label>
+                  <input type="text" x-model="historicalDebtForm.collect_reference" placeholder="Ej: Zelle / Hash"
+                         class="w-full p-2 border border-emerald-300 rounded-xl text-xs bg-white">
+                </div>
+              </div>
+
+              <div x-show="historicalDebtForm.collect_currency === 'VES'">
+                <label class="block text-[11px] font-bold text-emerald-950 mb-1">Referencia Bancaria / Pago Móvil (Opcional):</label>
+                <input type="text" x-model="historicalDebtForm.collect_reference" placeholder="Ej: 482910"
+                       class="w-full p-2 border border-emerald-300 rounded-xl text-xs bg-white">
+              </div>
+            </div>
+          </div>
+
           <div class="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
             <button type="button" @click="showHistoricalDebtModal = false"
                     class="px-4 py-2 text-xs font-bold text-gray-600 hover:bg-gray-100 rounded-xl transition cursor-pointer">
               Cancelar
             </button>
             <button type="submit"
-                    class="px-5 py-2.5 bg-purple-700 hover:bg-purple-800 text-white text-xs font-black rounded-xl shadow-md transition cursor-pointer flex items-center gap-1.5">
-              <span>💾 Guardar Saldo Anterior</span>
+                    :class="historicalDebtForm.collect_now ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-purple-700 hover:bg-purple-800'"
+                    class="px-5 py-2.5 text-white text-xs font-black rounded-xl shadow-md transition cursor-pointer flex items-center gap-1.5">
+              <span x-text="historicalDebtForm.collect_now ? '💵 Guardar y Registrar Cobro' : '💾 Guardar Saldo Anterior'"></span>
             </button>
           </div>
         </form>

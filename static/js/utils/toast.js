@@ -18,7 +18,10 @@ export function showToast(message, type = 'info') {
     };
 
     toast.className = `flex items-center gap-3 px-4 py-3 rounded-xl shadow-xl text-sm font-medium transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
-    toast.innerHTML = `${icons[type] || icons.info} <span>${message}</span>`;
+    toast.innerHTML = icons[type] || icons.info;
+    const msgSpan = document.createElement('span');
+    msgSpan.textContent = String(message ?? '');
+    toast.appendChild(msgSpan);
 
     container.appendChild(toast);
 

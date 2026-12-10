@@ -631,19 +631,19 @@
 
                     <div>
                       <div class="flex items-center justify-between mb-1">
-                        <label class="block text-[11px] font-black text-purple-950">N° Comprobante SENIAT (14 Dígitos):</label>
+                        <label class="block text-[11px] font-black text-purple-950">N° Comprobante SENIAT (IVA 14 díg. / ISLR N° Pago):</label>
                         <span class="text-[10px] font-black px-2 py-0.5 rounded-full"
-                              :class="getRetentionValidationStatus(liveSaleForm.tax_retention_proof).valid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'"
-                              x-text="getRetentionValidationStatus(liveSaleForm.tax_retention_proof).valid ? '✓ 14 DÍGITOS OK' : ((liveSaleForm.tax_retention_proof || '').replace(/\D/g, '').length + '/14')">
+                              :class="getRetentionValidationStatus(liveSaleForm.tax_retention_proof, liveSaleForm.retention_type).valid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'"
+                              x-text="getRetentionValidationStatus(liveSaleForm.tax_retention_proof, liveSaleForm.retention_type).valid ? '✓ COMPROBANTE OK' : ((liveSaleForm.tax_retention_proof || '').replace(/\D/g, '').length + '/14')">
                         </span>
                       </div>
-                      <input type="text" maxlength="18" x-model="liveSaleForm.tax_retention_proof"
+                      <input type="text" maxlength="24" x-model="liveSaleForm.tax_retention_proof"
                              @blur="formatRetentionInput('liveSaleForm')"
-                             placeholder="Ej: 20260900000045"
+                             placeholder="IVA: 20261200000045 | ISLR: ISLR-3324"
                              class="w-full p-2.5 border border-purple-300 rounded-xl text-xs font-bold font-mono bg-white focus:ring-2 focus:ring-purple-500">
                       <p class="text-[10px] mt-1 font-bold"
-                         :class="getRetentionValidationStatus(liveSaleForm.tax_retention_proof).valid ? 'text-emerald-700' : 'text-purple-700'"
-                         x-text="getRetentionValidationStatus(liveSaleForm.tax_retention_proof).message">
+                         :class="getRetentionValidationStatus(liveSaleForm.tax_retention_proof, liveSaleForm.retention_type).valid ? 'text-emerald-700' : 'text-purple-700'"
+                         x-text="getRetentionValidationStatus(liveSaleForm.tax_retention_proof, liveSaleForm.retention_type).message">
                       </p>
                     </div>
                   </div>

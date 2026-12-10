@@ -1,7 +1,9 @@
 import os
+import hmac
 import json
 import uuid
 import datetime
+import urllib.parse
 import urllib.request
 from typing import Optional, Dict, Any, List
 from sqlalchemy.orm import Session
@@ -213,11 +215,24 @@ def delete_from_s3_compatible(backup_filename: str) -> bool:
         return False
 
 def dump_database(output_path: Optional[str] = None) -> str:
-    """Ejecuta pg_dump en modo subprocess si la base de datos es PostgreSQL."""
+    """Ejecuta pg_dump en modo subprocess sin exponer credenciales en los argumentos CLI."""
     db_url = os.environ.get("DATABASE_URL", "")
     if db_url.startswith("postgresql://") or db_url.startswith("postgres://"):
-        cmd = ["pg_dump", db_url]
-        res = subprocess.run(cmd, check=True, capture_output=True)
+        parsed = urllib.parse.urlparse(db_url)
+        env = os.environ.copy()
+        if parsed.password:
+            env["PGPASSWORD"] = urllib.parse.unquote(parsed.password)
+        cmd = ["pg_dump"]
+        if parsed.hostname:
+            cmd.extend(["-h", parsed.hostname])
+        if parsed.port:
+            cmd.extend(["-p", str(parsed.port)])
+        if parsed.username:
+            cmd.extend(["-U", urllib.parse.unquote(parsed.username)])
+        db_name = (parsed.path or "").lstrip("/")
+        if db_name:
+            cmd.append(db_name)
+        res = subprocess.run(cmd, check=True, capture_output=True, env=env)
         return res.stdout.decode("utf-8")
     return ""
 
@@ -456,7 +471,7 @@ def restore_deterministic_backup(db: Session, user: User, backup_payload: Dict[s
     }
 
 def clean_slate_database(db: Session, user: User, master_key: str, confirmation: str, ip_address: str = ""):
-    if master_key != MASTER_ADMIN_KEY:
+    if not hmac.compare_digest(master_key or "", MASTER_ADMIN_KEY):
         raise HTTPException(status_code=403, detail="Clave Maestra de Gobernanza Incorrecta.")
     if confirmation != "CONFIRMAR-PURGA-TEV":
         raise HTTPException(status_code=400, detail="Frase de confirmación inválida. Debe escribir exactamente 'CONFIRMAR-PURGA-TEV'.")
