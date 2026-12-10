@@ -61,11 +61,14 @@ jobs:
         pip install -r requirements.txt
         pip install httpx pytest pytest-cov
 
-    - name: Run Security & Regression Tests on PostgreSQL 15
+    - name: Run Alembic Migrations & Security/Regression Tests on PostgreSQL 15
       env:
         ENVIRONMENT: staging
         DATABASE_URL: postgresql://tev_ci:tev_ci_password@localhost:5432/tev_tesoreria_ci
         JWT_SECRET_KEY: ci-postgres-jwt-secret-key-32-chars-ok
         MASTER_ADMIN_KEY: ci-postgres-master-key-ok
       run: |
+        alembic upgrade head
+        alembic downgrade 0001_baseline_schema
+        alembic upgrade head
         pytest tests/test_security_hardening.py tests/test_financial_regression.py tests/test_tax_retentions.py --no-cov -v --tb=short

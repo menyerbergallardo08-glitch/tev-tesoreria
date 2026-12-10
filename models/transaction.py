@@ -1,6 +1,8 @@
 import datetime
 from enum import Enum
-from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Date, ForeignKey, Text
+from sqlalchemy import Column, Integer, String, Numeric, Boolean, DateTime, Date, ForeignKey, Text
+
+MONEY_TYPE = Numeric(18, 4, asdecimal=False)
 from sqlalchemy.orm import relationship
 from database import Base
 
@@ -42,10 +44,10 @@ class Transaction(Base):
     destination_account_id = Column(Integer, ForeignKey('treasury_accounts.id'), nullable=True)
     category_id = Column(Integer, ForeignKey('budget_categories.id'), nullable=True)
 
-    amount_original = Column(Float, nullable=False)
+    amount_original = Column(MONEY_TYPE, nullable=False)
     currency = Column(String(10), nullable=False)  # 'VES', 'USD', 'USDT'
-    exchange_rate = Column(Float, default=1.0)
-    amount_usd = Column(Float, nullable=False)
+    exchange_rate = Column(MONEY_TYPE, default=1.0)
+    amount_usd = Column(MONEY_TYPE, nullable=False)
 
     reference_number = Column(String(50), nullable=True, index=True)
     beneficiary = Column(String(150), default='')
@@ -62,11 +64,11 @@ class Transaction(Base):
     
     is_credit = Column(Boolean, default=False)
     credit_status = Column(String(20), default='PAGADO') # 'PENDIENTE', 'PARCIALMENTE_PAGADO', 'PAGADO', 'ANULADO'
-    credit_original_amount_usd = Column(Float, default=0.0)
-    credit_balance_pending_usd = Column(Float, default=0.0)
+    credit_original_amount_usd = Column(MONEY_TYPE, default=0.0)
+    credit_balance_pending_usd = Column(MONEY_TYPE, default=0.0)
     parent_transaction_id = Column(Integer, ForeignKey('transactions.id'), nullable=True)
     
-    tax_retention_amount = Column(Float, default=0.0)
+    tax_retention_amount = Column(MONEY_TYPE, default=0.0)
     tax_retention_proof = Column(String(50), nullable=True)
     pos_terminal = Column(String(50), nullable=True)
     pos_lot_number = Column(String(30), nullable=True)

@@ -1,7 +1,9 @@
 import datetime
-from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Text
+from sqlalchemy import Column, Integer, String, Numeric, Boolean, DateTime, Text
 from sqlalchemy.orm import relationship
 from database import Base
+
+MONEY_TYPE = Numeric(18, 4, asdecimal=False)
 
 class BudgetCategory(Base):
     __tablename__ = 'budget_categories'
@@ -9,7 +11,7 @@ class BudgetCategory(Base):
     id = Column(Integer, primary_key=True, index=True)
     code = Column(Integer, unique=True, index=True, nullable=False)
     name = Column(String(100), nullable=False)
-    monthly_budget_usd = Column(Float, default=0.0)
+    monthly_budget_usd = Column(MONEY_TYPE, default=0.0)
     is_active = Column(Boolean, default=True)
 
     transactions = relationship('Transaction', back_populates='category')

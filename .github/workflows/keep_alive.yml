@@ -12,4 +12,4 @@ jobs:
     steps:
       - name: Ping Render /health endpoint
         run: |
-          curl -fsS --max-time 30 https://tev-tesoreria-prod.onrender.com/health
+          curl -fsS --max-time 90 --retry 2 --retry-delay 5 --retry-all-errors https://tev-tesoreria-prod.onrender.com/health
