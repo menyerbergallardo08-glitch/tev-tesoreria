@@ -201,6 +201,15 @@ def create_abono(
     abono_date = datetime.datetime.strptime(date_str, "%Y-%m-%d").date() if date_str else datetime.date.today()
     desc = data.get("description", "")
 
+    # Descuento opcional por pago en divisas / pronto pago (rebaja el total original de la CxC antes de liquidar)
+    discount_usd = round(max(0.0, float(data.get("discount_usd", 0.0) or 0.0)), 2)
+    if discount_usd > 0:
+        cur_orig = float(parent.credit_original_amount_usd or parent.amount_usd or 0.0)
+        new_orig = round(max(0.0, cur_orig - discount_usd), 2)
+        parent.credit_original_amount_usd = new_orig
+        disc_note = f"[Descuento Pago Divisas: -${discount_usd:.2f}]"
+        parent.description = f"{(parent.description or '').strip()} {disc_note}".strip()
+
     # Soporte para Pagos Mixtos (Multipago) — SOLO cuando is_mixed=True y NO es retención
     is_mixed = bool(data.get("is_mixed"))
     is_retention_flag = bool(data.get("is_retention"))

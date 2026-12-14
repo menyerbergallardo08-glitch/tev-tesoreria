@@ -84,6 +84,7 @@ window.TEVCxcCollections = {
             description: `Abono a ${credit.doc_type} #${credit.doc_number}`,
             is_retention: false,
             tax_retention_proof: '',
+            discount_usd: 0,
             is_mixed: false,
             payments: [
               {
@@ -95,6 +96,14 @@ window.TEVCxcCollections = {
             ]
           };
           this.showAbonoModal = true;
+        },
+
+        applyAbonoDiffAsDiscount() {
+          if (!this.selectedCreditObj) return;
+          const pending = parseFloat(this.selectedCreditObj.pending_balance_usd || 0);
+          const paid = this.abonoForm.is_mixed ? this.getAbonoMixedTotalUsd() : parseFloat(this.abonoForm.amount_original || 0);
+          const diff = Math.round(Math.max(0, pending - paid) * 100) / 100;
+          this.abonoForm.discount_usd = diff;
         },
 
         toggleAbonoMixed() {
@@ -148,7 +157,10 @@ window.TEVCxcCollections = {
           }
 
           let payload = { ...this.abonoForm };
+          const discountUsd = Math.round(Math.max(0, parseFloat(this.abonoForm.discount_usd || 0)) * 100) / 100;
+          payload.discount_usd = discountUsd;
           let totalUsdToPay = parseFloat(this.abonoForm.amount_original || 0);
+          const maxPayable = Math.max(0, (this.selectedCreditObj.pending_balance_usd || 0) - discountUsd);
 
           if (this.abonoForm.is_mixed && !this.abonoForm.is_retention) {
             totalUsdToPay = roundNumber(this.getAbonoMixedTotalUsd(), 2);
@@ -156,8 +168,8 @@ window.TEVCxcCollections = {
               this.showToast('error', 'Monto Inválido', 'Debe ingresar un monto válido en el pago mixto.');
               return;
             }
-            if (totalUsdToPay > (this.selectedCreditObj.pending_balance_usd + 0.05)) {
-              this.showToast('error', 'Monto Excedido', `El total mixto ($${totalUsdToPay}) no puede superar el saldo pendiente ($${this.selectedCreditObj.pending_balance_usd}).`);
+            if (totalUsdToPay > (maxPayable + 0.05)) {
+              this.showToast('error', 'Monto Excedido', `El total mixto ($${totalUsdToPay}) supera el saldo neto tras descuento ($${maxPayable.toFixed(2)}).`);
               return;
             }
             payload.is_mixed = true;
@@ -170,8 +182,8 @@ window.TEVCxcCollections = {
               this.showToast('error', 'Monto Inválido', 'Debe ingresar un monto mayor a cero.');
               return;
             }
-            if (totalUsdToPay > (this.selectedCreditObj.pending_balance_usd + 0.05)) {
-              this.showToast('error', 'Monto Excedido', `El monto ($${totalUsdToPay}) no puede superar el saldo pendiente ($${this.selectedCreditObj.pending_balance_usd}).`);
+            if (totalUsdToPay > (maxPayable + 0.05)) {
+              this.showToast('error', 'Monto Excedido', `El monto ($${totalUsdToPay}) supera el saldo neto tras descuento ($${maxPayable.toFixed(2)}).`);
               return;
             }
             payload.amount_original = totalUsdToPay;
@@ -179,7 +191,8 @@ window.TEVCxcCollections = {
           }
 
           const opType = this.abonoForm.is_retention ? 'Retención SENIAT de Cliente' : (this.abonoForm.is_mixed ? 'Cobro Mixto (Multipago)' : 'Pago / Cobro Líquido');
-          const confMsg = `¿Confirma registrar este abono de CxC?\n\n• Operación: ${opType}\n• Cliente: ${this.selectedCreditObj.client_name}\n• Documento: ${this.selectedCreditObj.doc_type} #${this.selectedCreditObj.doc_number}\n• Monto: $${totalUsdToPay}` + (this.abonoForm.is_retention ? `\n• N° Comprobante SENIAT: ${this.abonoForm.tax_retention_proof}` : '');
+          const discLine = discountUsd > 0 ? `\n• Descuento Pago Divisas: -$${discountUsd.toFixed(2)}` : '';
+          const confMsg = `¿Confirma registrar este abono de CxC?\n\n• Operación: ${opType}\n• Cliente: ${this.selectedCreditObj.client_name}\n• Documento: ${this.selectedCreditObj.doc_type} #${this.selectedCreditObj.doc_number}\n• Monto cobrado: $${totalUsdToPay}${discLine}` + (this.abonoForm.is_retention ? `\n• N° Comprobante SENIAT: ${this.abonoForm.tax_retention_proof}` : '');
           if (!confirm(confMsg)) return;
 
           try {

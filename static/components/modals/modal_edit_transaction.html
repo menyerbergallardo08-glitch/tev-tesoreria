@@ -15,11 +15,18 @@
         </div>
 
         <form @submit.prevent="saveEditedTransaction()" class="space-y-3">
-          <!-- Beneficiario -->
-          <div>
-            <label class="block text-xs font-bold text-gray-700 mb-1">Beneficiario / Proveedor / Cliente *</label>
-            <input type="text" x-model="editingTxForm.beneficiary" required placeholder="Nombre comercial o persona"
-                   class="w-full p-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 text-xs font-bold">
+          <!-- Beneficiario / Cliente y RIF -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div :class="editingTx?.movement_type === 'INGRESO' ? 'sm:col-span-2' : 'sm:col-span-3'">
+              <label class="block text-xs font-bold text-gray-700 mb-1">Beneficiario / Proveedor / Cliente *</label>
+              <input type="text" x-model="editingTxForm.beneficiary" required placeholder="Nombre comercial o razón social"
+                     class="w-full p-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 text-xs font-bold">
+            </div>
+            <div x-show="editingTx?.movement_type === 'INGRESO'">
+              <label class="block text-xs font-bold text-gray-700 mb-1">RIF del Cliente</label>
+              <input type="text" x-model="editingTxForm.client_rif" placeholder="Ej: J-12345678-9"
+                     class="w-full p-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 text-xs font-mono font-bold">
+            </div>
           </div>
 
           <!-- Fechas del Movimiento y Factura -->

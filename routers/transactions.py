@@ -603,22 +603,27 @@ def update_transaction(
         'currency': tx.currency,
         'exchange_rate': tx.exchange_rate,
         'amount_usd': tx.amount_usd,
+        'credit_original_amount_usd': tx.credit_original_amount_usd,
+        'credit_balance_pending_usd': tx.credit_balance_pending_usd,
+        'credit_status': tx.credit_status,
         'account_id': tx.account_id,
         'category_id': tx.category_id,
         'beneficiary': tx.beneficiary,
         'client_name': tx.client_name,
+        'client_rif': tx.client_rif,
         'reference_number': tx.reference_number,
         'doc_type': tx.doc_type,
         'doc_number': tx.doc_number,
         'description': tx.description
     }
 
-    # Recalcular montos si se modifica amount_original o currency
+    # Recalcular montos si se modifica amount_original, currency o exchange_rate
     new_amount = update_data.get('amount_original', tx.amount_original)
     new_currency = update_data.get('currency', tx.currency)
     new_rate = update_data.get('exchange_rate', tx.exchange_rate or 1.0)
 
-    if 'amount_original' in update_data or 'currency' in update_data or 'exchange_rate' in update_data:
+    amount_edited = ('amount_original' in update_data or 'currency' in update_data or 'exchange_rate' in update_data)
+    if amount_edited:
         if new_currency == "VES":
             calc_rate = new_rate if new_rate > 0 else 1.0
             calc_usd = round(new_amount / calc_rate, 2)
@@ -626,8 +631,34 @@ def update_transaction(
             calc_usd = round(new_amount, 2)
         else:
             calc_usd = round(new_amount / (new_rate if new_rate > 0 else 1.0), 2)
-        tx.amount_usd = calc_usd
-        update_data['amount_usd'] = calc_usd
+
+        if tx.is_credit:
+            # En CxC / Crédito: ajustar deuda original y recalcular saldo pendiente sin alterar el abono inicial de caja
+            old_orig_credit = float(tx.credit_original_amount_usd or 0.0)
+            old_cash_day1 = float(tx.amount_usd or 0.0)
+            init_dp = old_cash_day1 if (old_orig_credit > 0 and old_cash_day1 < old_orig_credit) else 0.0
+            new_credit_orig = float(update_data.get('credit_original_amount_usd') or calc_usd)
+
+            total_abonos = float(db.query(func.coalesce(func.sum(Transaction.amount_usd), 0.0)).filter(
+                Transaction.parent_transaction_id == tx.id,
+                Transaction.status != 'ANULADO'
+            ).scalar() or 0.0)
+
+            new_pending = round(max(0.0, new_credit_orig - (init_dp + total_abonos)), 2)
+            new_c_status = 'PAGADO' if new_pending <= 0.01 else ('PARCIALMENTE_PAGADO' if (init_dp + total_abonos) > 0.01 else 'PENDIENTE')
+
+            update_data['credit_original_amount_usd'] = round(new_credit_orig, 2)
+            update_data['credit_balance_pending_usd'] = new_pending
+            update_data['credit_status'] = new_c_status
+            # Preservar el impacto de caja del día 1 (0 si era crédito puro, o la inicial si hubo inicial)
+            update_data['amount_usd'] = round(init_dp, 2)
+            if init_dp == 0.0:
+                update_data['amount_original'] = 0.0
+            else:
+                update_data['amount_original'] = tx.amount_original
+        else:
+            tx.amount_usd = calc_usd
+            update_data['amount_usd'] = calc_usd
 
     for field, val in update_data.items():
         setattr(tx, field, val)
@@ -672,6 +703,10 @@ def update_transaction(
             "category_id": tx.category_id,
             "amount_original": tx.amount_original,
             "amount_usd": tx.amount_usd,
+            "credit_original_amount_usd": tx.credit_original_amount_usd,
+            "credit_balance_pending_usd": tx.credit_balance_pending_usd,
+            "credit_status": tx.credit_status,
+            "client_rif": tx.client_rif,
             "currency": tx.currency,
             "account_id": tx.account_id,
             "doc_type": tx.doc_type,

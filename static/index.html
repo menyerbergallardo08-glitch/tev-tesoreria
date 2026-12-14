@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Todo Eléctrico Valencia - Sistema de Tesorería y Flujo de Caja</title>
   <!-- Tailwind CSS Compilado Localmente (sin dependencia de CDN) -->
-  <link rel="stylesheet" href="/static/css/tailwind.min.css?v=2.6.26">
+  <link rel="stylesheet" href="/static/css/tailwind.min.css?v=2.6.27">
   <!-- Alpine.js (Instancia única oficial) -->
   <script defer src="/static/alpine.min.js"></script>
   <!-- TEV Tesorería ES6 Modular Engine -->
@@ -14,16 +14,16 @@
   <link rel="stylesheet" href="/static/css/styles.css">
   <!-- Logica y Estado Reactivo Alpine.js Desacoplado -->
     <!-- Modulos de Arquitectura Desacoplada (<600 lineas cada uno) -->
-  <script src="/static/js/state.js?v=2.6.26"></script>
-  <script src="/static/js/controllers/auth_core.js?v=2.6.26"></script>
-  <script src="/static/js/controllers/users_audit.js?v=2.6.26"></script>
-  <script src="/static/js/controllers/pos_sales.js?v=2.6.26"></script>
-  <script src="/static/js/controllers/cxc_collections.js?v=2.6.26"></script>
-  <script src="/static/js/controllers/cash_close.js?v=2.6.26"></script>
-  <script src="/static/js/controllers/expenses.js?v=2.6.26"></script>
-  <script src="/static/js/controllers/catalog_entities.js?v=2.6.26"></script>
-  <script src="/static/js/controllers/reports.js?v=2.6.26"></script>
-  <script src="/static/js/app_orchestrator.js?v=2.6.26"></script>
+  <script src="/static/js/state.js?v=2.6.27"></script>
+  <script src="/static/js/controllers/auth_core.js?v=2.6.27"></script>
+  <script src="/static/js/controllers/users_audit.js?v=2.6.27"></script>
+  <script src="/static/js/controllers/pos_sales.js?v=2.6.27"></script>
+  <script src="/static/js/controllers/cxc_collections.js?v=2.6.27"></script>
+  <script src="/static/js/controllers/cash_close.js?v=2.6.27"></script>
+  <script src="/static/js/controllers/expenses.js?v=2.6.27"></script>
+  <script src="/static/js/controllers/catalog_entities.js?v=2.6.27"></script>
+  <script src="/static/js/controllers/reports.js?v=2.6.27"></script>
+  <script src="/static/js/app_orchestrator.js?v=2.6.27"></script>
   <style>[x-cloak] { display: none !important; }</style>
 </head>
 <body class="bg-slate-50 text-gray-800 min-h-screen" x-data="app()" x-init="initApp()">
@@ -5405,11 +5405,18 @@
         </div>
 
         <form @submit.prevent="saveEditedTransaction()" class="space-y-3">
-          <!-- Beneficiario -->
-          <div>
-            <label class="block text-xs font-bold text-gray-700 mb-1">Beneficiario / Proveedor / Cliente *</label>
-            <input type="text" x-model="editingTxForm.beneficiary" required placeholder="Nombre comercial o persona"
-                   class="w-full p-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 text-xs font-bold">
+          <!-- Beneficiario / Cliente y RIF -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div :class="editingTx?.movement_type === 'INGRESO' ? 'sm:col-span-2' : 'sm:col-span-3'">
+              <label class="block text-xs font-bold text-gray-700 mb-1">Beneficiario / Proveedor / Cliente *</label>
+              <input type="text" x-model="editingTxForm.beneficiary" required placeholder="Nombre comercial o razón social"
+                     class="w-full p-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 text-xs font-bold">
+            </div>
+            <div x-show="editingTx?.movement_type === 'INGRESO'">
+              <label class="block text-xs font-bold text-gray-700 mb-1">RIF del Cliente</label>
+              <input type="text" x-model="editingTxForm.client_rif" placeholder="Ej: J-12345678-9"
+                     class="w-full p-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 text-xs font-mono font-bold">
+            </div>
           </div>
 
           <!-- Fechas del Movimiento y Factura -->
@@ -6471,6 +6478,23 @@
               <input type="date" x-model="abonoForm.date" required
                      class="w-full p-2.5 border border-gray-300 rounded-xl text-xs font-bold bg-white">
             </div>
+          </div>
+
+          <!-- Descuento opcional por Pago en Divisas / Precio 2 -->
+          <div x-show="!abonoForm.is_retention" class="p-3 bg-emerald-50/70 border border-emerald-200 rounded-2xl space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <label class="text-xs font-black text-emerald-950">🎁 Descuento por Pago en Divisas ($ USD):</label>
+              <button type="button" @click="applyAbonoDiffAsDiscount()"
+                      class="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[10px] font-bold transition cursor-pointer">
+                ✨ Cerrar diferencia como descuento
+              </button>
+            </div>
+            <input type="number" step="0.01" min="0" :max="selectedCreditObj?.pending_balance_usd"
+                   x-model.number="abonoForm.discount_usd" placeholder="0.00 (Opcional)"
+                   class="w-full p-2 border border-emerald-300 rounded-xl text-xs font-black text-emerald-950 bg-white">
+            <p class="text-[10px] text-emerald-800">
+              Si la nota salió a precio Bs. y el cliente paga en Divisas/USDT con descuento, ingrese el monto cobrado arriba y pulse <strong>Cerrar diferencia como descuento</strong> para dejarla en <strong>PAGADO</strong>.
+            </p>
           </div>
 
           <!-- Si es Pago Ordinario: Caja o Banco (Simple o Mixto) -->

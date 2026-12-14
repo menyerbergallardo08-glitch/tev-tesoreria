@@ -141,6 +141,11 @@ def create_sale_transaction(db: Session, user: User, data, ip_address: str = "")
             )
         ).first()
         if existing_doc:
+            if existing_doc.is_credit:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Conflicto / Duplicado: {data.doc_type} #{clean_doc} ya está registrada en Cuentas por Cobrar (ID #{existing_doc.id}). Para registrar una cuota o abono (ej. Cashea/CxC), hágalo desde Cuentas por Cobrar -> Abono."
+                )
             raise HTTPException(
                 status_code=409,
                 detail=f"Conflicto / Duplicado: Ya existe un registro activo para {data.doc_type} #{clean_doc} en fecha {data.date} (ID #{existing_doc.id})."
@@ -202,12 +207,24 @@ def create_sale_transaction(db: Session, user: User, data, ip_address: str = "")
         seller_code = str(seller_code).strip()
         seller_name = SELLERS_MAP.get(seller_code, seller_name or f"Vendedor {seller_code}")
 
+    # Determinar si es Venta Cashea Financiada (Inicial hoy + Saldo restante en CxC Cashea)
+    req_pm = (getattr(data, 'payment_method', '') or '').upper()
+    is_dev = data.doc_type in ['DEVOLUCION', 'NOTA_CREDITO']
+    is_cashea_financed = (
+        not is_dev
+        and not data.is_credit
+        and req_pm == 'CASHEA'
+        and abono_val > 0
+        and abono_val < (amount_total - 0.01)
+    )
+    effective_is_credit = bool(data.is_credit or is_cashea_financed)
+
     # Determinar cuenta destino
     target_acc_id = getattr(data, 'account_id', None)
     abono_acc_id = getattr(data, 'abono_account_id', None) or getattr(data, 'initial_downpayment_account_id', None)
-    if data.is_credit and abono_val > 0 and abono_acc_id:
+    if effective_is_credit and abono_val > 0 and abono_acc_id:
         target_acc_id = abono_acc_id
-    elif data.is_credit and abono_val == 0:
+    elif effective_is_credit and abono_val == 0:
         cxc_acc = db.query(TreasuryAccount).filter(
             or_(TreasuryAccount.account_type == 'CXC', TreasuryAccount.name.ilike('%Cartera CxC%'))
         ).first()
@@ -230,8 +247,7 @@ def create_sale_transaction(db: Session, user: User, data, ip_address: str = "")
         if not primary_acc or not primary_acc.is_active:
             raise HTTPException(status_code=400, detail="La cuenta seleccionada no existe o está inactiva.")
 
-    req_pm = (getattr(data, 'payment_method', '') or '').upper()
-    is_pos_tx = (req_pm == 'POS') and not (data.is_credit and abono_acc_id)
+    is_pos_tx = (req_pm == 'POS') and not (effective_is_credit and abono_acc_id)
     clean_pos_terminal = (data.pos_terminal or '').strip() if (is_pos_tx and data.pos_terminal) else None
     clean_pos_lot = (data.pos_lot_number or '').strip() if (is_pos_tx and data.pos_lot_number) else None
 
@@ -239,7 +255,6 @@ def create_sale_transaction(db: Session, user: User, data, ip_address: str = "")
     ret_amount = float(getattr(data, 'tax_retention_amount', 0.0) or 0.0)
     ret_proof = getattr(data, 'tax_retention_proof', '') or ''
 
-    is_dev = data.doc_type in ['DEVOLUCION', 'NOTA_CREDITO']
     if is_dev:
         is_nc = (getattr(data, 'payment_method', '') == 'NOTA_CREDITO')
         cash_impact = 0.0 if is_nc else amount_total
@@ -277,7 +292,7 @@ def create_sale_transaction(db: Session, user: User, data, ip_address: str = "")
             status='REGISTRADO',
             created_by_id=user.id
         )
-    elif data.is_credit:
+    elif effective_is_credit:
         if abono_val < 0 or abono_val > amount_total:
             raise HTTPException(status_code=400, detail="El abono inicial no puede ser negativo ni mayor al total de la venta.")
         
@@ -295,6 +310,12 @@ def create_sale_transaction(db: Session, user: User, data, ip_address: str = "")
             credit_rate = 1.0
             abono_orig = abono_val if abono_val > 0 else 0.0
             credit_curr = acc_curr_credit if abono_val > 0 else currency
+
+        desc_credit = (
+            f"Venta Cashea Financiada | Total: ${amount_total:.2f} | Inicial Hoy: ${abono_val:.2f} | Saldo Cashea CxC: ${pending_balance:.2f}. {data.description or ''}".strip()
+            if is_cashea_financed
+            else f"Venta a Crédito Total: ${amount_total:.2f} | Abono Inicial: ${abono_val:.2f} | Saldo CxC: ${pending_balance:.2f}. {data.description or ''}".strip()
+        )
 
         tx = Transaction(
             branch_id=user.branch_id,
@@ -321,7 +342,7 @@ def create_sale_transaction(db: Session, user: User, data, ip_address: str = "")
             pos_lot_number=clean_pos_lot,
             tax_retention_amount=ret_amount,
             tax_retention_proof=ret_proof,
-            description=f"Venta a Crédito Total: ${amount_total:.2f} | Abono Inicial: ${abono_val:.2f} | Saldo CxC: ${pending_balance:.2f}. {data.description or ''}".strip(),
+            description=desc_credit,
             status='REGISTRADO',
             created_by_id=user.id
         )
