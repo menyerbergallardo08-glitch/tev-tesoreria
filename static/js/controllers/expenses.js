@@ -754,9 +754,23 @@ window.TEVExpenses = {
             exchange_rate: item.exchange_rate && item.exchange_rate > 1 ? item.exchange_rate : '',
             account_id: item.account_id || '',
             category_id: item.category_id || '',
+            tax_retention_amount: (item.tax_retention_amount && parseFloat(item.tax_retention_amount) > 0) ? item.tax_retention_amount : '',
+            tax_retention_proof: item.tax_retention_proof || '',
             edit_reason: ''
           };
           this.showEditTransactionModal = true;
+        },
+
+        applyEditRetentionDeduction() {
+          const gross = parseFloat(String(this.editingTxForm.amount_original || '0').replace(',', '.')) || 0;
+          const ret = parseFloat(String(this.editingTxForm.tax_retention_amount || '0').replace(',', '.')) || 0;
+          if (gross <= 0 || ret <= 0 || ret >= gross) {
+            this.showToast('warning', 'Verifique montos', 'Ingrese primero el monto total de la factura y un monto retenido menor al total.');
+            return;
+          }
+          const net = Math.round((gross - ret) * 100) / 100;
+          this.editingTxForm.amount_original = net;
+          this.showToast('info', 'Neto Calculado', `Salida neta de banco/caja ajustada a ${net.toFixed(2)} (Retención: ${ret.toFixed(2)}).`);
         },
 
         toggleEditDiscountAssistant() {
@@ -837,6 +851,8 @@ window.TEVExpenses = {
               category_id: effectiveSubtype === 'PAGO_PROVEEDOR'
                 ? null
                 : (this.editingTxForm.category_id ? parseInt(this.editingTxForm.category_id) : this.editingTx.category_id),
+              tax_retention_amount: parseFloat(String(this.editingTxForm.tax_retention_amount || '0').replace(',', '.')) || 0.0,
+              tax_retention_proof: (this.editingTxForm.tax_retention_proof || '').trim(),
               edit_reason: this.editingTxForm.edit_reason.trim()
             };
             if (canReclassify && effectiveSubtype !== this.editingTx.subtype) {

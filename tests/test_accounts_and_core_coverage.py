@@ -195,19 +195,23 @@ def test_reclassify_expense_between_operational_and_supplier():
         )
         assert res_bad_back.status_code == 400
 
-        # 4. Volver a GASTO_OPERATIVO con category_id=1 -> 200
+        # 4. Volver a GASTO_OPERATIVO con category_id=1 y registrar retención SENIAT -> 200
         res_good_back = client.patch(
             f"/api/transactions/{tx_id}",
             json={
                 "subtype": "GASTO_OPERATIVO",
                 "category_id": 1,
-                "edit_reason": "Reclasificado con partida presupuestaria",
+                "tax_retention_amount": 5.25,
+                "tax_retention_proof": "20261200000099",
+                "edit_reason": "Reclasificado con partida presupuestaria y retención SENIAT",
             },
             headers=headers,
         )
         assert res_good_back.status_code == 200, res_good_back.text
         assert res_good_back.json()["transaction"]["subtype"] == "GASTO_OPERATIVO"
         assert res_good_back.json()["transaction"]["category_id"] == 1
+        assert res_good_back.json()["transaction"]["tax_retention_amount"] == 5.25
+        assert res_good_back.json()["transaction"]["tax_retention_proof"] == "20261200000099"
 
         # 5. Subtipo no permitido (ej. VENTA_DIARIA) -> 400
         res_invalid = client.patch(

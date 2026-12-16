@@ -131,6 +131,8 @@ window.TEVState = {
           exchange_rate: '',
           account_id: '',
           category_id: '',
+          tax_retention_amount: '',
+          tax_retention_proof: '',
           edit_reason: ''
         },
         editingTxDiscount: {

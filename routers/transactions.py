@@ -98,8 +98,12 @@ def list_transactions(
             "exchange_rate": round(t.exchange_rate, 2),
             "amount_usd": round(t.amount_usd, 2),
             "reference_number": t.reference_number,
+            "doc_type": t.doc_type,
             "doc_number": t.doc_number,
             "invoice_date": t.invoice_date.isoformat() if t.invoice_date else None,
+            "client_rif": t.client_rif,
+            "tax_retention_amount": round(float(t.tax_retention_amount or 0.0), 2),
+            "tax_retention_proof": t.tax_retention_proof or "",
             "beneficiary": t.beneficiary,
             "description": t.description,
             "status": t.status,
@@ -555,8 +559,8 @@ def update_transaction(
     update_data = data.model_dump(exclude_unset=True)
     edit_reason = (update_data.pop('edit_reason', None) or "").strip()
 
-    # Si es cajera o si se tocan campos financieros/fechas/documentos fiscales/clasificación, se exige motivo obligatorio
-    financial_fields = {'date', 'invoice_date', 'subtype', 'amount_original', 'amount_usd', 'exchange_rate', 'currency', 'account_id', 'category_id', 'doc_type', 'doc_number'}
+    # Si es cajera o si se tocan campos financieros/fechas/documentos fiscales/clasificación/retenciones, se exige motivo obligatorio
+    financial_fields = {'date', 'invoice_date', 'subtype', 'amount_original', 'amount_usd', 'exchange_rate', 'currency', 'account_id', 'category_id', 'doc_type', 'doc_number', 'tax_retention_amount', 'tax_retention_proof'}
     touches_financial = any(f in update_data for f in financial_fields)
 
     if touches_financial and not edit_reason:
@@ -614,6 +618,8 @@ def update_transaction(
         'reference_number': tx.reference_number,
         'doc_type': tx.doc_type,
         'doc_number': tx.doc_number,
+        'tax_retention_amount': tx.tax_retention_amount,
+        'tax_retention_proof': tx.tax_retention_proof,
         'description': tx.description
     }
 
@@ -710,7 +716,9 @@ def update_transaction(
             "currency": tx.currency,
             "account_id": tx.account_id,
             "doc_type": tx.doc_type,
-            "doc_number": tx.doc_number
+            "doc_number": tx.doc_number,
+            "tax_retention_amount": tx.tax_retention_amount,
+            "tax_retention_proof": tx.tax_retention_proof
         }
     }
 

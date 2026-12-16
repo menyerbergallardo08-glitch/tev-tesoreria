@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Todo Eléctrico Valencia - Sistema de Tesorería y Flujo de Caja</title>
   <!-- Tailwind CSS Compilado Localmente (sin dependencia de CDN) -->
-  <link rel="stylesheet" href="/static/css/tailwind.min.css?v=2.6.27">
+  <link rel="stylesheet" href="/static/css/tailwind.min.css?v=2.6.28">
   <!-- Alpine.js (Instancia única oficial) -->
   <script defer src="/static/alpine.min.js"></script>
   <!-- TEV Tesorería ES6 Modular Engine -->
@@ -14,16 +14,16 @@
   <link rel="stylesheet" href="/static/css/styles.css">
   <!-- Logica y Estado Reactivo Alpine.js Desacoplado -->
     <!-- Modulos de Arquitectura Desacoplada (<600 lineas cada uno) -->
-  <script src="/static/js/state.js?v=2.6.27"></script>
-  <script src="/static/js/controllers/auth_core.js?v=2.6.27"></script>
-  <script src="/static/js/controllers/users_audit.js?v=2.6.27"></script>
-  <script src="/static/js/controllers/pos_sales.js?v=2.6.27"></script>
-  <script src="/static/js/controllers/cxc_collections.js?v=2.6.27"></script>
-  <script src="/static/js/controllers/cash_close.js?v=2.6.27"></script>
-  <script src="/static/js/controllers/expenses.js?v=2.6.27"></script>
-  <script src="/static/js/controllers/catalog_entities.js?v=2.6.27"></script>
-  <script src="/static/js/controllers/reports.js?v=2.6.27"></script>
-  <script src="/static/js/app_orchestrator.js?v=2.6.27"></script>
+  <script src="/static/js/state.js?v=2.6.28"></script>
+  <script src="/static/js/controllers/auth_core.js?v=2.6.28"></script>
+  <script src="/static/js/controllers/users_audit.js?v=2.6.28"></script>
+  <script src="/static/js/controllers/pos_sales.js?v=2.6.28"></script>
+  <script src="/static/js/controllers/cxc_collections.js?v=2.6.28"></script>
+  <script src="/static/js/controllers/cash_close.js?v=2.6.28"></script>
+  <script src="/static/js/controllers/expenses.js?v=2.6.28"></script>
+  <script src="/static/js/controllers/catalog_entities.js?v=2.6.28"></script>
+  <script src="/static/js/controllers/reports.js?v=2.6.28"></script>
+  <script src="/static/js/app_orchestrator.js?v=2.6.28"></script>
   <style>[x-cloak] { display: none !important; }</style>
 </head>
 <body class="bg-slate-50 text-gray-800 min-h-screen" x-data="app()" x-init="initApp()">
@@ -1504,7 +1504,7 @@
                   <span class="text-xl">⚖️</span>
                   <div>
                     <p class="text-xs font-black text-gray-900">Retenciones SENIAT (Contribuyente Especial)</p>
-                    <p class="text-[11px] text-gray-500">Calcular y descontar automáticamente retención de IVA e ISLR al proveedor</p>
+                    <p class="text-[11px] text-gray-500">Calcular y descontar automáticamente retención de IVA e ISLR al proveedor o gasto operativo</p>
                   </div>
                 </div>
                 <div class="flex items-center gap-2">
@@ -5516,6 +5516,32 @@
                 </div>
               </div>
             </div>
+          </div>
+
+          <!-- RETENCIÓN SENIAT EN EDICIÓN (EGRESOS: GASTO OPERATIVO / PROVEEDOR) -->
+          <div x-show="editingTx?.movement_type === 'EGRESO'" class="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-xs font-black text-amber-950">⚖️ Retención SENIAT (IVA / ISLR)</p>
+              <button type="button" @click="applyEditRetentionDeduction()"
+                      class="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-[10px] font-bold transition cursor-pointer">
+                ➖ Descontar retención del Monto Original
+              </button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] font-bold text-amber-950 mb-0.5">Monto Retenido (en moneda del pago):</label>
+                <input type="text" inputmode="decimal" x-model="editingTxForm.tax_retention_amount" placeholder="0.00"
+                       class="w-full p-2 border border-amber-300 rounded-xl bg-white text-xs font-black text-amber-950">
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-amber-950 mb-0.5">N° Comprobante Retención:</label>
+                <input type="text" x-model="editingTxForm.tax_retention_proof" placeholder="Ej: 20261200000045"
+                       class="w-full p-2 border border-amber-300 rounded-xl bg-white text-xs font-mono font-bold text-amber-950">
+              </div>
+            </div>
+            <p class="text-[10px] text-amber-800">
+              Si cargó la factura completa arriba, ingrese el monto retenido y pulse <strong>Descontar retención del Monto Original</strong> para que en banco/caja quede el neto transferido y aquí quede la retención.
+            </p>
           </div>
 
           <!-- Caja / Cuenta de Tesorería Afectada -->
