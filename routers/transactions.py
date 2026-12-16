@@ -247,7 +247,7 @@ def create_transaction(
             calc_usd = round(tx_in.amount_original / rate, 2)
     elif tx_in.currency in ["USD", "USDT"]:
         calc_usd = round(tx_in.amount_original, 2)
-        rate = 1.0
+        rate = round(float(tx_in.exchange_rate), 4) if (tx_in.exchange_rate and tx_in.exchange_rate > 1.0) else 1.0
     else:
         calc_usd = tx_in.amount_usd or tx_in.amount_original
         rate = tx_in.exchange_rate or 1.0
