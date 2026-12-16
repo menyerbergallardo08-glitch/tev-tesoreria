@@ -907,7 +907,14 @@
                             x-text="item.subtype ? item.subtype.replace(/_/g, ' ') : item.movement_type"></span>
                     </td>
                     <td class="p-3 font-semibold text-gray-800" x-text="item.account_name || item.account?.name || item.account_id"></td>
-                    <td class="p-3 font-bold text-gray-900" x-text="item.beneficiary || item.client_name || '-'"></td>
+                    <td class="p-3 font-bold text-gray-900">
+                      <div x-text="item.beneficiary || item.client_name || '-'"></div>
+                      <div x-show="parseFloat(item.tax_retention_amount || 0) > 0" class="mt-1 inline-flex flex-wrap items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-[10px] font-black text-amber-900">
+                        <span>⚖️ Ret. SENIAT:</span>
+                        <span x-text="(item.currency === 'USD' ? '$' : (item.currency === 'USDT' ? 'USDT ' : 'Bs. ')) + formatNumber(item.tax_retention_amount)"></span>
+                        <span x-show="item.tax_retention_proof" class="font-mono text-amber-700" x-text="'• Comp: ' + item.tax_retention_proof"></span>
+                      </div>
+                    </td>
                     <td class="p-3 font-mono text-gray-500" x-text="item.reference_number || item.doc_number || '-'"></td>
                     <td class="p-3 text-right font-bold" x-text="(item.currency === 'USD' ? '$' : (item.currency === 'USDT' ? 'USDT ' : 'Bs. ')) + formatNumber(item.amount_original)"></td>
                     <td class="p-3 text-right font-black text-gray-900" x-text="'$' + formatNumber(item.amount_usd)"></td>
